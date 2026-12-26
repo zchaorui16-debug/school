@@ -1,0 +1,74 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>太原学院汾东校区 · 3D 数字校园 V0.25</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#142934;color:white;font:14px "Microsoft YaHei UI",sans-serif;overflow:hidden;user-select:none}#view{width:100vw;height:100vh;display:block;touch-action:none;cursor:grab;outline:none}#view:active{cursor:grabbing}
+.ui{position:fixed;inset:0;pointer-events:none;display:none}body[data-ready=true] .ui{display:block}
+.panel{background:#10272edb;box-shadow:0 5px 24px #0a212828;border:1px solid #ffffff35;border-radius:17px;position:absolute;pointer-events:auto;}
+header{top:22px;left:24px;padding:12px 18px;display:flex;gap:13px;align-items:center}header b{font-size:17px;letter-spacing:2px}header small{display:block;color:#bbe1d7;margin-top:4px;letter-spacing:1px}
+.logo{display:grid;place-items:center;border:1px solid #ade7d4;color:#ade7d4;width:37px;height:37px;border-radius:50%;font:bold 21px serif}
+nav{top:22px;right:24px;display:flex;align-items:center;padding:6px;gap:4px}button,select{appearance:none;cursor:pointer;border:0;background:transparent;color:inherit;font:inherit;padding:9px 14px;border-radius:11px}button:hover,select:hover{background:#ffffff20}button[aria-pressed=true],button.active{background:#b4f1d8;color:#10272e}option{color:#123;background:white}
+#settings{top:83px;right:24px;padding:15px;width:284px}fieldset{margin:0;border:none;padding:0}#settings button{padding:8px 12px}#settings section{margin:9px 0}input[type=range]{width:100%;accent-color:#acecd7}#readout{color:#beddd4;font-size:12px}#fps{padding:0 10px;color:#b4f1d8;font:12px monospace}
+#radar{bottom:25px;left:24px;padding:6px;overflow:hidden}#mini{display:block;width:185px;height:153px;border-radius:12px}#radar span{position:absolute;top:13px;right:17px;font-weight:bold}footer{bottom:25px;left:50%;transform:translateX(-50%);padding:12px 17px;white-space:nowrap;font-size:13px;color:#e3edec}kbd{font:600 12px sans-serif;padding:3px 6px;background:#ffffff1f;color:white;border:1px solid #ffffff36;border-radius:6px}#load{position:fixed;inset:0;display:grid;place-content:center;letter-spacing:2px;background:#112933;text-align:center}#load small{margin-top:14px;color:#b4f1d8}body[data-ready=true] #load,[hidden]{display:none!important}#state{right:24px;bottom:25px;padding:11px 16px;font-size:13px}#state i{display:inline-block;width:7px;height:7px;border-radius:6px;background:#a7e7cc;margin-right:9px}
+@media(max-width:1030px){footer{display:none}#fps{display:none}}@media(max-width:700px){nav{top:100px;left:14px;right:auto}header{left:14px}#settings{top:159px;left:14px}#radar{left:14px}#mini{width:132px;height:110px}}
+#switch{background:#b4f1d8;color:#10272e;font-weight:700;display:flex;align-items:center;gap:7px}#switch svg{width:17px;height:17px}#switch:hover{background:#dcffef}
+#original{position:fixed;border:none;inset:0;width:100%;height:100%;background:#142f2b;z-index:4}body[data-mode=map] .ui{z-index:5}body[data-mode=map] .ui>*:not(nav),body[data-mode=map] nav>*:not(#switch){display:none!important}body[data-mode=map] nav{position:fixed;top:auto;bottom:42px;right:304px;left:auto;padding:5px;z-index:5}
+@media(max-width:860px){body[data-mode=map] nav{bottom:16px;right:16px}#fps{display:none}}
+@media(max-width:780px){nav{top:100px;left:14px;right:auto;gap:0}nav button,select{padding:8px}#settings{top:157px;left:14px}}
+body[data-mode=map] #fps{display:none}#settings{z-index:3}#seasonTitle{display:flex;align-items:center;gap:10px;padding:7px 0 12px;font-size:17px;font-weight:bold;color:#e5fff2}#seasonTitle::before{content:'';width:12px;height:12px;border:3px solid #ffffff38;background:var(--tint);border-radius:50%}
+#date{font-size:12px;color:#beddd4}#settings{max-height:calc(100vh - 100px);overflow:auto}
+#settings .seasonRow{display:flex;justify-content:space-between;gap:3px}
+#settings .seasonRow button{flex:1}
+#settings .seasonRow button[aria-pressed=true]{background:var(--tint)}
+#settings input[type=checkbox]{accent-color:#b4f1d8}
+#seasonHint{color:#b4f1d8;font-size:12px;margin-left:7px}#effects{display:flex;gap:14px;margin-bottom:12px}
+button,select{touch-action:manipulation}
+#stick,#gesture{display:none}
+#step{max-width:88vw;line-height:1.7;letter-spacing:1px}
+body[data-ready=error] #load{z-index:10}
+@media (any-pointer:coarse),(max-width:780px){
+ body{overscroll-behavior:none;-webkit-user-select:none}
+ #view{height:100dvh}
+ header{left:12px;top:12px;padding:8px 11px;gap:9px;border-radius:14px}
+ header b{font-size:15px}header small{font-size:11px;margin-top:2px}
+ .logo{width:32px;height:32px;font-size:17px}
+ nav{left:12px;right:12px;top:78px;padding:4px;gap:0;justify-content:space-between}
+ nav button,nav select{font-size:13px;padding:0 7px;min-height:40px;flex:1;white-space:nowrap}
+ nav select{min-width:0;width:0;flex:1.4;text-align:center}
+ #switch{justify-content:center;gap:4px}
+ #seasonHint,#fps,footer{display:none}
+ #settings{top:135px;right:12px;left:auto;max-height:calc(100dvh - 146px);background:#10272ef7}
+ #radar{top:12px;right:12px;bottom:auto;left:auto;padding:3px;border-radius:13px}
+ #radar span{top:4px;right:7px;font-size:10px}
+ #mini{width:75px;height:49px;border-radius:10px}
+ #state{bottom:56px;right:17px;padding:7px 12px;font-size:12px}
+ #gesture{display:block;position:absolute;right:19px;bottom:27px;font-size:12px;text-shadow:0 1px 4px #000,0 0 7px #000}
+ #stick{display:grid;place-items:center;left:25px;bottom:30px;width:118px;height:118px;border:1px solid #fff8;
+   border-radius:50%;background:#10272e80;touch-action:none;-webkit-touch-callout:none;pointer-events:auto}
+ #stick:before{content:'▲';position:absolute;top:5px;color:#cef9e8;font-size:12px}
+ #stick span{width:50px;height:50px;border-radius:50%;background:#c3f4dfed;box-shadow:0 3px 9px #122c3266;pointer-events:none}
+ #stick:active{background:#10272eb3}
+ body[data-mode=map] nav{bottom:12px;right:12px;left:auto;top:auto}
+}
+@media(max-width:360px){#switch svg{display:none}nav button,nav select{font-size:12px;padding:0 4px}}
+@media(orientation:landscape) and (max-height:540px), (any-pointer:coarse) and (min-width:700px){
+ nav{left:auto;top:12px;width:min(410px,62vw)}
+ #radar{display:none}
+ #settings{top:70px;max-height:calc(100dvh - 80px)}
+ #stick{bottom:19px;left:23px;width:106px;height:106px}
+}
+</style>
+<iframe hidden id="original" title="三维校园查看器"></iframe><canvas tabindex="0" id="view"></canvas><div id="load">太原学院 · 汾东校区<small id="step">正在载入三维校园</small></div>
+<div class="ui">
+<div class="panel" id="stick" aria-label="拖动摇杆行走，推到底跑步"><span></span></div>
+<div id="gesture">左手移动 · 滑动转向</div>
+<header class="panel"><div class="logo">汾</div><div><b>太原学院</b><small id="place">汾东校区 · 南门</small></div></header>
+<nav class="panel"><span id="fps">— FPS</span><button id="switch" aria-keyshortcuts="M" title="切换视角 (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17"/></svg><span id="switchLabel">3D 模型</span></button><select id="jump" aria-label="快速到达"><option value="">快速到达 ▾</option></select><button id="env">四季与光照<span id="seasonHint"></span></button><button id="reset">回南门</button></nav>
+<div id="settings" class="panel" hidden><fieldset id="light-panel"><div id="seasonTitle"></div><div id="date"></div><section class="seasonRow"><button data-season="0">春</button><button data-season="1">夏</button><button data-season="2">秋</button><button data-season="3">冬</button></section><div id="effects"><label><input id="wind" type="checkbox" checked>自然动态</label><label><input type="checkbox" id="snow" checked>冬季积雪</label></div>
+<section><button data-moment="dawn">晨</button><button data-moment="day">白天</button><button data-moment="dusk">落日</button><button data-moment="night">夜晚</button></section>
+<label>时间　<span id="hour"></span><input type="range" id="clock" min="0" max="1439"></label><div id="readout"></div>
+<details><summary>太阳位置</summary>方位<input type="range" id="az" min="0" max="359">高度<input type="range" id="alt" min="0" max="90"><button id="follow">跟随时间</button></details><button hidden id="sunward"></button></fieldset></div>
+<div id="radar" class="panel"><canvas id="mini" width="370" height="306"></canvas><span>北</span></div>
+<footer class="panel" id="tips"><kbd>M</kbd> 3D 全图　<kbd>W A S D</kbd> 移动　<kbd>Shift</kbd> 跑步　拖动转向　滚轮调距离　<kbd>R</kbd> 复位</footer>
+<div id="state" class="panel"><i></i><span id="speed">第三人称</span></div></div>
+<script src="walk.js"></script></html>
