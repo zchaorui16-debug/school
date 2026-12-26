@@ -123,6 +123,8 @@ export function landscape(scene,existing,pack){
   const skeleton=k<2?new T.InstancedMesh(bare,bark,list.length):null
   if(skeleton)scene.add(skeleton)
   const extra=new T.InstancedMesh(leaves[k],leafMats[k],list.length)
+  extra.castShadow=true
+  if(skeleton)skeleton.castShadow=true
   list.forEach(([x,z,k,s,yaw],i)=>{
    mtx.position.set(x,.03,z);mtx.rotation.y=yaw;mtx.scale.setScalar(s);mtx.updateMatrix()
    batch.setMatrixAt(i,mtx.matrix);extra.setMatrixAt(i,mtx.matrix);skeleton?.setMatrixAt(i,mtx.matrix)

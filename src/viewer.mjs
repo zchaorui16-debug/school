@@ -12,12 +12,27 @@ const canvas = byId('viewport');
 const map = byId('map');
 const status = byId('status');
 const controlsPanel = byId('views');
+if(navigator.maxTouchPoints){
+  const css=document.createElement('style');
+  css.textContent=`@media (orientation:landscape) and (max-height:540px) {
+    header{padding:5px 10px;min-height:48px;gap:4px;flex-wrap:nowrap}
+    .brand{width:auto}.brand p{display:none}header h1{font-size:16px}
+    .band{padding:2px;gap:0}.band button{font-size:12px;padding:6px}
+    main{grid-template-columns:minmax(0,1fr) min(34vw,290px)}
+    #map,aside{min-height:0;height:calc(100dvh - 50px);max-height:calc(100dvh - 50px)}
+    aside{overflow-y:auto;padding:8px 10px 84px}
+    .map-note{bottom:8px;left:8px;padding:4px;font-size:11px}
+  }`;
+  document.head.append(css);
+  const hint=document.querySelector('.map-note');
+  if(hint)hint.textContent='拖动旋转 · 双指缩放和平移';
+}
 
 async function openModel() {
-  const renderer = new WebGLRenderer({ canvas, antialias: !navigator.maxTouchPoints });
+  const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, navigator.maxTouchPoints?1:1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, navigator.maxTouchPoints?1.6:1.75));
   renderer.shadowMap.enabled = !navigator.maxTouchPoints;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;

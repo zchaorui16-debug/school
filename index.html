@@ -57,18 +57,51 @@ body[data-ready=error] #load{z-index:10}
  #settings{top:70px;max-height:calc(100dvh - 80px)}
  #stick{bottom:19px;left:23px;width:106px;height:106px}
 }
+#rotate{display:none}
+html{overflow:hidden}
+body{position:fixed;inset:0}
+#view{width:100%;height:100%}
+body.turned{inset:0 auto auto 0;transform-origin:0 0;transform:translateX(100vw) rotate(90deg);width:100vh;height:100vw;width:100dvh}
+body.turned #view{width:100%;height:100%}
+body.turned header{left:10px;top:10px;gap:6px;padding:7px 9px}
+body.turned #radar{display:none}
+body.turned nav{left:auto;right:10px;top:10px;width:min(410px,calc(100dvh - 246px));gap:0}
+body.turned #settings{top:68px;max-height:calc(100vw - 78px);right:10px;left:auto}
+body.turned #stick{bottom:18px;left:22px;width:106px;height:106px}
+body.turned[data-mode=map] nav{top:auto;width:auto;bottom:10px}
+#quality{display:flex;align-items:center;gap:6px;padding-bottom:10px;border-bottom:1px solid #fff3}
+#quality button{flex:1}
+@media (any-pointer:coarse),(max-width:780px){
+ #rotate{display:block;border:1px solid #b4f1d88c;color:#c7ffea;padding:0 10px;min-height:38px;font-size:14px}
+ header{padding:6px 9px}
+ #rotate[aria-pressed=true]{color:#10272e}
+ #place{max-width:12em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+}
+@media(orientation:landscape){body:not(.turned) #rotate{display:none}}
+@media(max-height:680px){
+ body.turned .logo,body.turned #switch svg{display:none}
+ body.turned nav{width:calc(100dvh - 197px)}
+ body.turned #place{max-width:8.5em}
+ body.turned nav button,body.turned nav select{padding:0 3px;font-size:12px}
+}
+@media(max-width:355px){.logo{display:none}}
+@media(max-height:490px){
+ body.turned header>div{display:none}
+ body.turned nav{width:calc(100dvh - 105px)}
+}
 </style>
 <iframe hidden id="original" title="三维校园查看器"></iframe><canvas tabindex="0" id="view"></canvas><div id="load">太原学院 · 汾东校区<small id="step">正在载入三维校园</small></div>
 <div class="ui">
 <div class="panel" id="stick" aria-label="拖动摇杆行走，推到底跑步"><span></span></div>
 <div id="gesture">左手移动 · 滑动转向</div>
-<header class="panel"><div class="logo">汾</div><div><b>太原学院</b><small id="place">汾东校区 · 南门</small></div></header>
+<header class="panel"><div class="logo">汾</div><div><b>太原学院</b><small id="place">汾东校区 · 南门</small></div><button id="rotate" aria-pressed="false">横屏</button></header>
 <nav class="panel"><span id="fps">— FPS</span><button id="switch" aria-keyshortcuts="M" title="切换视角 (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17"/></svg><span id="switchLabel">3D 模型</span></button><select id="jump" aria-label="快速到达"><option value="">快速到达 ▾</option></select><button id="env">四季与光照<span id="seasonHint"></span></button><button id="reset">回南门</button></nav>
 <div id="settings" class="panel" hidden><fieldset id="light-panel"><div id="seasonTitle"></div><div id="date"></div><section class="seasonRow"><button data-season="0">春</button><button data-season="1">夏</button><button data-season="2">秋</button><button data-season="3">冬</button></section><div id="effects"><label><input id="wind" type="checkbox" checked>自然动态</label><label><input type="checkbox" id="snow" checked>冬季积雪</label></div>
+<div id="quality">画质<button id="hd" aria-pressed="true">高清</button><button id="lite" aria-pressed="false">流畅</button></div>
 <section><button data-moment="dawn">晨</button><button data-moment="day">白天</button><button data-moment="dusk">落日</button><button data-moment="night">夜晚</button></section>
 <label>时间　<span id="hour"></span><input type="range" id="clock" min="0" max="1439"></label><div id="readout"></div>
 <details><summary>太阳位置</summary>方位<input type="range" id="az" min="0" max="359">高度<input type="range" id="alt" min="0" max="90"><button id="follow">跟随时间</button></details><button hidden id="sunward"></button></fieldset></div>
 <div id="radar" class="panel"><canvas id="mini" width="370" height="306"></canvas><span>北</span></div>
 <footer class="panel" id="tips"><kbd>M</kbd> 3D 全图　<kbd>W A S D</kbd> 移动　<kbd>Shift</kbd> 跑步　拖动转向　滚轮调距离　<kbd>R</kbd> 复位</footer>
 <div id="state" class="panel"><i></i><span id="speed">第三人称</span></div></div>
-<script src="walk.js"></script></html>
+<script src="walk.js?v=26hd"></script></html>

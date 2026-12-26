@@ -1,6 +1,6 @@
 import {
   TextureLoader, RepeatWrapping, Color, Vector3, DirectionalLight, HemisphereLight, Mesh, BackSide, SphereGeometry,
-  ShaderMaterial, FogExp2, PlaneGeometry, MeshStandardMaterial
+  ShaderMaterial, FogExp2, PlaneGeometry, MeshStandardMaterial, DataTexture
 } from 'three';
 import {solar, dates, crossing} from './solar.mjs';
 
@@ -18,7 +18,114 @@ const seasons = [
   ['#94a7ac','#f1f6fa','#d3e0e6','#526c70','#e6eef3','#f2f6fb']
 ];
 
-// Palette codes are linear RGB bytes from UZIP-01. Only glass receives light.
+// A shared tile with mipmaps keeps the grain stable while the camera moves.
+function grainMap(renderer) {
+  const n=512, bytes=new Uint8Array(n*n*4);
+  let seed=301;
+  for(let i=0;i<bytes.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    bytes[i]=seed>>>24;
+  }
+  const t=new DataTexture(bytes,n,n);
+  t.wrapS=t.wrapT=RepeatWrapping;
+  t.generateMipmaps=true;
+  t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  t.needsUpdate=true;
+  return t;
+}
+function finish(m,grain,night,facade){
+  const n=m.name;
+  const kind=facade?'facade':
+    /^(road|asphalt|校内主路|细粒沥青|楼间通道|review_drive)$/.test(n)?'road':
+    /玻璃|glass|review_turq/i.test(n)?'glass':
+    /^(brick|review_brick2?)$/.test(n)?'brick':
+    /步道|石铺地|^walk$|^plaza$|review_granite|review_tread/.test(n)?'paving':
+    /石材|混凝土|concrete|^stone$|review_stone|review_white|^curb$|^路缘$|^massing$/.test(n)?'stone':
+    /^(base|campus|gravel|review_grit|review_sand)$/.test(n)?'ground':null;
+  if(!kind)return;
+  const old=m.onBeforeCompile;
+  m.defines={...m.defines,['SURFACE_'+kind.toUpperCase()]:1};
+  m.onBeforeCompile=function(s,r){
+    old.call(this,s,r);
+    s.uniforms.aggregate={value:grain};
+    s.uniforms.duskFactor=night;
+    s.vertexShader='varying vec3 finishPoint;\n'+s.vertexShader.replace('#include <worldpos_vertex>',`
+      #include <worldpos_vertex>
+      vec4 fp=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        fp=instanceMatrix*fp;
+      #endif
+      finishPoint=(modelMatrix*fp).xyz;`);
+    s.fragmentShader=`
+      varying vec3 finishPoint;
+      uniform sampler2D aggregate;
+      uniform float duskFactor;
+      float finishHash(vec2 cell){
+        vec3 v=fract(cell.xyx*vec3(.1031,.1030,.0973));
+        v+=dot(v,v.yzx+33.33);
+        return fract((v.x+v.y)*v.z);
+      }
+      `+s.fragmentShader
+      .replace('#include <lights_fragment_begin>',`
+      vec3 fn=inverseTransformDirection(normal,viewMatrix);
+      vec3 aw=abs(fn);
+      vec2 surfaceUV=aw.y>.72?finishPoint.xz:vec2(aw.x>aw.z?finishPoint.z:finishPoint.x,finishPoint.y);
+      vec4 grainA=texture2D(aggregate,surfaceUV/7.0)-.5;
+      float wear=texture2D(aggregate,surfaceUV/124.).g-.5;
+      float tint=texture2D(aggregate,surfaceUV/590.).r-.5;
+      float brightness=1.;
+      #ifdef SURFACE_ROAD
+        brightness=.78+.40*grainA.r+.28*grainA.g+.11*wear+.067*tint;
+        brightness+=.19*(texture2D(aggregate,surfaceUV/20.).b-.5);
+      #elif defined(SURFACE_GROUND)
+        brightness=.90+.23*grainA.r+.13*wear+.09*tint;
+      #elif defined(SURFACE_GLASS)
+        bool glassSurface=true;
+      #else
+        #if defined(SURFACE_FACADE)
+          bool glassSurface=glass;
+          vec2 dim=vec2(1.18,.68);
+        #elif defined(SURFACE_BRICK)
+          vec2 dim=vec2(.27,.097);
+        #elif defined(SURFACE_PAVING)
+          vec2 dim=vec2(.63,.42);
+        #else
+          vec2 dim=vec2(1.15,.58);
+        #endif
+        vec2 tile=surfaceUV/dim;
+        vec2 pixel=max(fwidth(tile),vec2(.0001));
+        #if defined(SURFACE_BRICK) || defined(SURFACE_PAVING)
+          tile.x+=.5*mod(floor(tile.y),2.);
+        #endif
+        vec2 edge=(.5-abs(fract(tile)-.5))*dim;
+        vec2 gap=vec2(.006);
+        vec2 aa=pixel*dim;
+        vec2 line=(1.-smoothstep(gap-aa*.6,gap+aa*.6,edge))*min(vec2(1.),gap*2./aa);
+        float joint=max(line.x,line.y);
+        float slab=(finishHash(floor(tile))-.5)*(1.-smoothstep(.16,.75,max(pixel.x,pixel.y)));
+        brightness=.97+slab*.117+.14*grainA.r+.085*wear+.052*tint-.37*joint;
+        #ifdef SURFACE_BRICK
+         brightness+=.42*joint+slab*.13;
+        #endif
+      #endif
+      #if defined(SURFACE_FACADE) || defined(SURFACE_GLASS)
+       if(glassSurface){
+         vec3 incoming=normalize(finishPoint-cameraPosition);
+         vec3 reflected=reflect(incoming,fn);
+         float fresnel=pow(1.-clamp(dot(-incoming,fn),0.,1.),3.);
+         float horizon=smoothstep(-.10,.21,reflected.y);
+         vec3 sky=mix(vec3(.12,.21,.24),vec3(.48,.73,.92),horizon);
+         float panel=finishHash(floor(surfaceUV/vec2(1.4,3.5)));
+         totalEmissiveRadiance+=sky*(.12+.29*fresnel+.085*panel)*(1.-duskFactor);
+         brightness=.75+.3*panel;
+       }
+      #endif
+      material.diffuseColor*=brightness;
+      #include <lights_fragment_begin>`);
+  };
+}
+
+// Palette codes are linear RGB bytes from UZIP-01.
 function tintFacade(material,night,snow) {
   material.onBeforeCompile = shader=>{
     Object.assign(shader.uniforms,{night,snow});
@@ -97,7 +204,7 @@ function skyDome(dir) {
   return {mesh,uniforms};
 }
 
-export async function setupLight(scene,renderer,draw) {
+export async function setupLight(scene,renderer,draw,walking=false) {
   const texture=await new TextureLoader().loadAsync('assets/lawn.jpg');
   texture.wrapS=texture.wrapT=RepeatWrapping;
   texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
@@ -136,18 +243,32 @@ export async function setupLight(scene,renderer,draw) {
     if(['hedge','edge'].includes(m.name))plants.set(m,3);
     if(m.name==='中轴草地')plants.set(m,4);
     if(m.name.startsWith('V0.4 grass'))plants.set(m,5);
-    if(m.name==='base')plants.set(m,6);
+    if(m.name==='base'||m.name==='campus')plants.set(m,6);
     if(o.userData.role==='supplied_building') facades.add(m);
   });
   for(const m of facades)tintFacade(m,night,snow);
+  const grain=grainMap(renderer),finished=new Set();
+  grain.magFilter=texture.magFilter;grain.minFilter=texture.minFilter;
+  scene.traverse(o=>{
+    if(!o.isMesh||finished.has(o.material))return;
+    finished.add(o.material);finish(o.material,grain,night,facades.has(o.material));
+  });
   scene.add(sun,hemi,mesh,plain);
+  if(walking)scene.add(sun.target);
   sun.castShadow=true;
-  const size=Math.min(renderer.capabilities.maxTextureSize,window.devicePixelRatio>1.1?3072:2048);
+  const size=Math.min(renderer.capabilities.maxTextureSize,walking?2048:window.devicePixelRatio>1.1?3072:2048);
   sun.shadow.mapSize.set(size,size);
   Object.assign(sun.shadow.camera,{left:-630,right:630,near:150,far:2250});
   sun.shadow.bias=-.00009;
   sun.shadow.normalBias=.42;
   sun.shadow.radius=1.3;
+  if(walking){
+    Object.assign(sun.shadow.camera,{left:-62,right:62,near:1000,far:1400});
+    sun.shadow.bias=-.00012;
+    sun.shadow.normalBias=.055;
+    sun.shadow.radius=1.8;
+  }
+  const sunOffset=new Vector3();
   let season=1,moment='day',manual=false,minutes=885;
   const clock=get('clock'),az=get('az'),alt=get('alt');
   const presets=document.querySelectorAll('[data-moment]');
@@ -161,10 +282,11 @@ export async function setupLight(scene,renderer,draw) {
     const gold=1-high;
     dir.set(Math.sin(b*rad)*Math.cos(a*rad),Math.sin(a*rad),-Math.cos(b*rad)*Math.cos(a*rad));
     const moon=new Vector3(.55,.69,-.47).normalize();
-    sun.position.copy(a>=0?dir:moon).multiplyScalar(1200);
+    sunOffset.copy(a>=0?dir:moon).multiplyScalar(1200);
+    sun.position.copy(sunOffset).add(sun.target.position);
     sun.color.copy(mix(morning?'#ffad72':'#ff823e','#fff7ed',high)).lerp(new Color('#98bffd'),1-lit);
     sun.intensity=a<0?.62*(1-lit):(3.75-.86*high)*ramp(0,4,a);
-    const vertical= Math.min(640,Math.abs(sun.position.y)*.50+90);
+    const vertical=walking?62:Math.min(640,Math.abs(sun.position.y)*.50+90);
     Object.assign(sun.shadow.camera,{top:vertical,bottom:-vertical});
     sun.shadow.camera.updateProjectionMatrix();
     hemi.color.copy(mix('#738bcb',morning?'#c6d5ff':'#efc3ce',lit)).lerp(new Color('#e1efff'),high);
@@ -236,6 +358,11 @@ export async function setupLight(scene,renderer,draw) {
   get('light-panel').disabled=false;
   preset();
   return {direction:()=>dir,beforeFrame(camera){
+    if(walking&&sun.target.position.distanceToSquared(camera.position)>18*18){
+      sun.target.position.copy(camera.position);
+      sun.position.copy(sunOffset).add(sun.target.position);
+      renderer.shadowMap.needsUpdate=true;
+    }
     mesh.visible=plain.visible=!!camera.isPerspectiveCamera;
     mesh.position.copy(camera.position);
     scene.fog=mesh.visible?fog:null;

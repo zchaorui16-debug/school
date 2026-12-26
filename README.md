@@ -3,7 +3,9 @@
 
 ## 太原学院汾东校区 · 3D 数字校园 V0.25
 
-[打开数字校园](https://zchaorui16-debug.github.io/school/)
+[打开数字校园](https://gicp.fun/s/thpf7n/) · [GitHub Pages 备用入口](https://zchaorui16-debug.github.io/school/)
+
+手机竖屏时点左上角「横屏」，将手机向左转 90° 即可横握，点「还原」恢复。默认使用高清画质，卡顿时可点「四季与光照」切换到「流畅」。
 
 手机左下角摇杆控制行走，推到底跑步，滑动画面转向。可用「快速到达」跳转到 17 个地点，或点「3D 模型」查看全校。电脑上可使用 WASD 移动，按住 Shift 跑步，按 M 切换视角。
 

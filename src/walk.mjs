@@ -25,18 +25,25 @@ async function unpack(id){
 const spots=[['南门',166,393,0],['图书馆',157,162,2.16],['报告厅',191,231,1.57],['中轴花园',160,130,0],['行政楼',163,158,-2.21],['足球场',29,95,-1.57],['篮球场',-154,-122,0],['北操场',-140,-190,0],['七号教学楼',-51,-309,1.57],['六号教学楼',23,-129,0],['宿舍区',-300,-120,.2],['新食堂',-162,211,0],['十号教学楼',-124,307,3.14],['南门林荫道',166,331,0],['图书馆南门',233,204,0],['行政楼台阶',141,184.2,-1.5708],['中轴广场',160,205,0]]
 async function main(){
  const canvas=$('view'),scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.06,5200)
- const renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
+ const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
  renderer.toneMapping=T.NeutralToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false
  renderer.shadowMap.type=T.PCFShadowMap
  const mobile=matchMedia('(any-pointer: coarse)').matches
- let quality=mobile?.89:1,eco=mobile,low=0,compact=mobile
- if(mobile)renderer.shadowMap.enabled=false
+ let eco=false,turned=false,forceWide=false
+ try{eco=localStorage.getItem('campus-quality')==='lite'}catch{}
  function resize(){
-  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()
-  renderer.setPixelRatio(Math.min(1.1,devicePixelRatio,1490/innerWidth)*quality)
-  renderer.setSize(innerWidth,innerHeight,false)
+  turned=forceWide&&innerWidth<innerHeight
+  document.body.classList.toggle('turned',turned)
+  $('rotate').textContent=forceWide?'还原':'横屏'
+  $('rotate').setAttribute('aria-pressed',String(forceWide))
+  const w=canvas.clientWidth||1,h=canvas.clientHeight||1
+  camera.aspect=w/h;camera.updateProjectionMatrix()
+  const budget=eco?620000:mobile?1650000:3100000
+  renderer.setPixelRatio(Math.min(eco?1:2,devicePixelRatio,Math.sqrt(budget/(w*h))))
+  renderer.setSize(w,h,false)
  }
  resize();addEventListener('resize',resize)
+ new ResizeObserver(resize).observe(canvas)
  const [raw,ext,field]=await Promise.all(['data','street','field'].map(unpack))
  const bytes=new Uint8Array(field),nav=navigatorFor(bytes)
  $('step').textContent='正在准备道路、建筑和树木'
@@ -132,7 +139,17 @@ async function main(){
  const greens=landscape(scene,trees,pack)
  const hero=walker();scene.add(hero.root)
  let wake=true
- const light=await setupLight(scene,renderer,()=>{wake=true})
+ const light=await setupLight(scene,renderer,()=>{wake=true},true)
+ function quality(low){
+  eco=low;renderer.shadowMap.enabled=!eco;renderer.shadowMap.needsUpdate=!eco
+  $('lite').setAttribute('aria-pressed',String(eco));$('hd').setAttribute('aria-pressed',String(!eco))
+  resize();wake=true
+ }
+ quality(eco)
+ for(const id of ['hd','lite'])$(id).onclick=()=>{
+  quality(id==='lite')
+  try{localStorage.setItem('campus-quality',id)}catch{}
+ }
  scene.traverse(o=>{if(o.material?.isShaderMaterial&&o.renderOrder===-10)o.renderOrder=1000})
  const climate=seasonal(scene,pack,trees,bytes)
  const ambient=new T.HemisphereLight(0xc0dfff,0xffcfb0,0)
@@ -172,7 +189,8 @@ async function main(){
  function moveStick(e){
   if(e.pointerId!==finger)return
   const b=stick.getBoundingClientRect(),limit=b.width*.32
-  axis.set(e.clientX-b.left-b.width/2,e.clientY-b.top-b.height/2).divideScalar(limit).clampLength(0,1)
+  const dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2
+  axis.set(turned?dy:dx,turned?-dx:dy).divideScalar(limit).clampLength(0,1)
   if(axis.length()<.12)axis.set(0,0)
   stick.firstElementChild.style.transform='translate('+axis.x*limit+'px,'+axis.y*limit+'px)'
  }
@@ -182,7 +200,7 @@ async function main(){
  }
  stick.onpointermove=moveStick
  stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===finger)stopStick()}
- let yaw=0,pitch=.21,targetYaw=0,targetPitch=.21,zoom=5.1,dist=5,drag,idx=0,frameTime=0,frames=0,avg=0,lightTime='',slow=0
+ let yaw=0,pitch=.21,targetYaw=0,targetPitch=.21,zoom=5.1,dist=5,drag,idx=0,frames=0,avg=0,lightTime=''
  let full=false
  const original=$('original')
  let opening
@@ -204,7 +222,7 @@ async function main(){
     })
     watcher.observe(doc.body,{attributes:true,attributeFilter:['data-ready']})
    }
-   original.srcdoc=new TextDecoder().decode(buffer)
+   original.srcdoc=new TextDecoder().decode(buffer).replace('src="viewer.js"','src="viewer.js?v=26hd"')
   })
  }
  function toggleMap(){
@@ -262,12 +280,17 @@ async function main(){
  })
  addEventListener('keyup',e=>keys.delete(e.code))
  const release=()=>{keys.clear();v.set(0,0);drag=null;stopStick()}
+ $('rotate').onclick=()=>{
+  release();forceWide=!forceWide;resize();wake=true;idle=0
+ }
+ addEventListener('resize',release)
  addEventListener('blur',release);document.addEventListener('visibilitychange',release)
  let lastX,lastY
  canvas.onpointerdown=e=>{if(full||drag!=null)return;canvas.focus();$('settings').hidden=true;canvas.setPointerCapture(e.pointerId);drag=e.pointerId;lastX=e.clientX;lastY=e.clientY}
  canvas.onpointermove=e=>{if(e.pointerId===drag){
-  targetYaw+=(e.clientX-lastX)*(e.pointerType==='touch'?.008:.004)
-  targetPitch=clamp(targetPitch+(e.clientY-lastY)*.003,-.11,.56)
+  const dx=e.clientX-lastX,dy=e.clientY-lastY
+  targetYaw+=(turned?dy:dx)*(e.pointerType==='touch'?.008:.004)
+  targetPitch=clamp(targetPitch+(turned?-dx:dy)*.003,-.11,.56)
   lastX=e.clientX;lastY=e.clientY
  }}
  canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>{if(drag===e.pointerId)drag=null}
@@ -312,7 +335,7 @@ async function main(){
   mini.fillStyle='#f7d17e';mini.strokeStyle='#10272e';mini.lineWidth=3;mini.beginPath();mini.moveTo(0,-17);mini.lineTo(12,13);mini.lineTo(0,8);mini.lineTo(-12,13);mini.closePath();mini.stroke();mini.fill();mini.restore()
   let near=120,title='校园步道'
   for(const [name,x,z] of spots){const d=Math.hypot(p.x-x,p.z-z);if(d<near){near=d;title=name}}
-  $('place').textContent='汾东校区 · '+title
+  $('place').textContent=(turned?'':'汾东校区 · ')+title
   $('speed').textContent=avg<.08?'第三人称':(avg>3?'跑步  ':'步行  ')+avg.toFixed(1)+' m/s'
  }
  jump(0)
@@ -330,7 +353,7 @@ async function main(){
   last=now;wake=false
   step(dt)
   light.beforeFrame(camera)
-  if(scene.fog)scene.fog.density=compact?.012:eco?.0074:.0052
+  if(scene.fog)scene.fog.density=eco?.009:.0041
   const mode=document.body.dataset.light+$('hour').textContent
   if(mode!==lightTime){
    lightTime=mode;const night=$('readout').textContent.includes('夜间')
@@ -344,11 +367,10 @@ async function main(){
    if(lod)o.geometry=b.center.distanceToSquared(camera.position)>(eco?31:54)**2?lod:high
    let range=max===178?125:275
    if(eco)range=max===178?92:150
-   if(compact)range=max===178?48:102
    if(eco&&/^(gardenstem|grass18|bark18|EZ19_trim|EZ19_shrub)/.test(o.material.name))range=36
-   o.visible=shadow||b.center.distanceToSquared(camera.position)<(range+b.radius)**2
+   o.visible=b.center.distanceToSquared(camera.position)<(range+b.radius)**2
   }
-  greens(camera.position,full,eco,shadow,compact)
+  greens(camera.position,full,eco,false,eco)
   climate.update(camera,now,eco)
   renderer.render(scene,camera)
   if((now-lastHud>80||!lastHud)){hud();lastHud=now}
@@ -357,13 +379,6 @@ async function main(){
   if(now-time>1150&&frames>5){
    const fps=frames*1000/(now-time)
    $('fps').textContent=Math.round(fps)+' FPS'
-   if((keys.size||!climate.animated)&&fps<46&&++low>=2&&!eco){
-    eco=true;renderer.shadowMap.enabled=false;renderer.shadowMap.needsUpdate=false
-    // Shadow variants are selected by the renderer.
-   }
-   if(eco&&keys.size&&fps<36)compact=true
-   if((keys.size||!climate.animated)&&fps<50&&quality>.67){quality=Math.max(.67,quality-.11);resize()}
-   if(fps>65&&quality<1&&++slow>5){quality=Math.min(1,quality+.06);slow=0;resize()}
    time=now;frames=0
   }
   if(document.body.dataset.ready!=='true')document.body.dataset.ready='true'
