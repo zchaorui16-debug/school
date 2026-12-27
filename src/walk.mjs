@@ -5,6 +5,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {setupLight} from './light.mjs'
 import {walker} from './avatar.mjs'
+import {campusLife} from './campus-life.mjs'
 import {navigatorFor} from './motion.mjs'
 const $=id=>document.getElementById(id),clamp=T.MathUtils.clamp
 async function unpack(id){
@@ -23,6 +24,7 @@ async function unpack(id){
  return new Response(stream.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 const spots=[['南门',166,393,0],['图书馆',157,162,2.16],['报告厅',191,231,1.57],['中轴花园',160,130,0],['行政楼',163,158,-2.21],['足球场',29,95,-1.57],['篮球场',-154,-122,0],['北操场',-140,-190,0],['七号教学楼',-51,-309,1.57],['六号教学楼',23,-129,0],['宿舍区',-300,-120,.2],['新食堂',-162,211,0],['十号教学楼',-124,307,3.14],['南门林荫道',166,331,0],['图书馆南门',233,204,0],['行政楼台阶',141,184.2,-1.5708],['中轴广场',160,205,0]]
+spots.push(['蜜雪冰城',-295,-60.5,Math.PI/2],['图书馆单车点',181,195,Math.PI/2],['四号公寓单车点',-270,-140,0])
 async function main(){
  const canvas=$('view'),scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.06,5200)
  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
@@ -181,6 +183,15 @@ async function main(){
  ctx.putImageData(img,0,0)
  const ground=()=>.012+bytes[51000000+Math.floor(p.x*5+2500)+5000*Math.floor(p.z*5+2500)]/100
  const keys=new Set(),p={x:0,z:0},v=new T.Vector2()
+ const life=campusLife(scene,nav,p,hero)
+ $('use').onclick=()=>{life.interact();life.hud();if(!$('menu').hidden){stopStick();keys.clear();$('settings').hidden=true}}
+ function leap(){life.jump();life.hud();wake=true;idle=0}
+ $('leap').onclick=e=>{if(!e.detail)leap()}
+ $('leap').onpointerdown=e=>{
+  if(e.button===0){e.preventDefault();leap()}
+ }
+ $('buy').onclick=()=>{life.buy();life.hud()}
+ $('cancel').onclick=()=>$('menu').hidden=true
  const stick=$('stick'),axis=new T.Vector2()
  let finger=null
  function stopStick(){
@@ -226,6 +237,7 @@ async function main(){
   })
  }
  function toggleMap(){
+  $('menu').hidden=true
   stopStick()
   full=!full;keys.clear();v.set(0,0);avg=0;drag=null;targetYaw=yaw;targetPitch=pitch
   $('switchLabel').textContent=full?'返回第三人称':'3D 模型'
@@ -241,13 +253,14 @@ async function main(){
  }
  $('switch').onclick=toggleMap
  function jump(i){
+  life.reset()
   stopStick()
   if(full)toggleMap()
   idx=i;const [,x,z,a]=spots[i]
   Object.assign(p,nav.spawn(x,z));keys.clear();v.set(0,0);yaw=targetYaw=a;pitch=targetPitch=([1,2,4,8,9].includes(i)?.044:i>=14?.11:.21);hero.root.rotation.y=-yaw
   avg=0;hero.root.position.y=ground();dist=zoom;canvas.focus();$('settings').hidden=true
  }
- spots.forEach(([name],i)=>$('jump').add(new Option(name,i)))
+ for(const i of [17,18,19,...Array.from({length:17},(_,j)=>j)])$('jump').add(new Option(spots[i][0],i))
  $('jump').onchange=e=>{if(e.target.value!=='')jump(+e.target.value);e.target.value=''}
  $('reset').onclick=()=>jump(0)
  $('env').onclick=()=>{$('settings').hidden=!$('settings').hidden;keys.clear();stopStick()}
@@ -256,7 +269,7 @@ async function main(){
  const ui=document.querySelector('.ui')
  ui.addEventListener('touchstart',e=>{
   const button=e.target.closest('button')
-  touchButton=button&&e.touches.length===1?button:null
+  touchButton=button&&button!==$('leap')&&e.touches.length===1?button:null
  },{passive:true})
  ui.addEventListener('touchcancel',()=>touchButton=null)
  ui.addEventListener('touchend',e=>{
@@ -271,10 +284,19 @@ async function main(){
  },{passive:false})
  addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return
+  if(!$('menu').hidden){if(e.code==='Escape')$('menu').hidden=true;return}
   if(e.code==='Escape'){$('settings').hidden=true;canvas.focus();keys.clear();return}
   if(/INPUT|SELECT/.test(e.target.tagName))return
   if(e.code==='KeyM'&&!e.repeat){toggleMap();return}
   if(full)return
+  if(e.code==='Space'||e.code==='KeyF'){
+   e.preventDefault()
+   if(!e.repeat&&$('menu').hidden){
+    if(e.code==='Space')leap()
+    else if(!$('use').hidden)$('use').click()
+   }
+   return
+  }
   if(e.code==='KeyR'){jump(idx);return}
   if(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyQ','KeyE'].includes(e.code)){e.preventDefault();keys.add(e.code)}
  })
@@ -304,27 +326,28 @@ async function main(){
   const sx=Math.sin(yaw),cz=Math.cos(yaw)
   let f=held('KeyW','ArrowUp')-held('KeyS','ArrowDown'),r=held('KeyD')-held('KeyA')
   f-=axis.y;r+=axis.x
-  const speed=(held('ShiftLeft','ShiftRight')||axis.length()>.92?7:2.65)/Math.max(1,Math.hypot(f,r))
-  v.x+=((sx*f+cz*r)*speed-v.x)*follow;v.y+=((sx*r-cz*f)*speed-v.y)*follow
+  const speed=(life.airborne?17:life.riding?8.5:held('ShiftLeft','ShiftRight')||axis.length()>.92?7:2.65)/Math.max(1,Math.hypot(f,r))
+  const accel=life.riding?1-Math.exp(-dt*(f||r?2.3:5)):follow
+  v.x+=((sx*f+cz*r)*speed-v.x)*accel;v.y+=((sx*r-cz*f)*speed-v.y)*accel
   const bx=p.x,bz=p.z
-  nav.move(p,v.x*dt,v.y*dt)
+  life.move(dt,v.x*dt,v.y*dt)
   const actual=Math.hypot(p.x-bx,p.z-bz)/dt
   avg+=(actual-avg)*(1-Math.exp(-dt*16))
   if(f||r){
    const a=Math.atan2(-v.x,-v.y)-hero.root.rotation.y
    hero.root.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-dt*15))
   }
-  let floor=ground()
+  let floor=ground()+life.lift
 
 
   hero.root.position.set(p.x,T.MathUtils.lerp(hero.root.position.y,floor,1-Math.exp(-dt*38)),p.z)
-  hero.pose(avg,dt)
-  const allowed=nav.boom(p.x,p.z,-sx,cz,Math.max(dist,zoom))
+  hero.pose(avg,dt,life)
+  const allowed=life.air>4?zoom:nav.boom(p.x,p.z,-sx,cz,Math.max(dist,zoom))
   dist=Math.min(allowed,dist+(zoom-dist)*(1-Math.exp(-dt*8)))
   hero.root.visible=dist>.52
-  const eye=hero.root.position.y+1.42
-  camera.position.set(p.x-sx*dist,eye+Math.tan(pitch)*dist,p.z+cz*dist)
-  camera.rotation.order='YXZ';camera.rotation.set(-pitch,-yaw,0)
+  const eye=hero.root.position.y+1.42,viewPitch=pitch+.52*Math.min(life.air/28,1)
+  camera.position.set(p.x-sx*dist,eye+Math.tan(viewPitch)*dist,p.z+cz*dist)
+  camera.rotation.order='YXZ';camera.rotation.set(-viewPitch,-yaw,0)
   camera.fov=58+clamp((avg-3)*1.4,0,5);camera.updateProjectionMatrix()
  }
  function hud(){
@@ -336,7 +359,8 @@ async function main(){
   let near=120,title='校园步道'
   for(const [name,x,z] of spots){const d=Math.hypot(p.x-x,p.z-z);if(d<near){near=d;title=name}}
   $('place').textContent=(turned?'':'汾东校区 · ')+title
-  $('speed').textContent=avg<.08?'第三人称':(avg>3?'跑步  ':'步行  ')+avg.toFixed(1)+' m/s'
+  life.hud()
+  $('speed').textContent=life.airborne?'飞行 '+Math.round(life.air)+' m':life.riding?'骑行 '+(avg*3.6).toFixed(1)+' km/h':avg<.08?'第三人称':(avg>3?'跑步  ':'步行  ')+avg.toFixed(1)+' m/s'
  }
  jump(0)
  let last=performance.now(),lastHud=0,time=last,idle=0
@@ -346,7 +370,7 @@ async function main(){
   const dt=clamp((now-last)/1000,.001,.16);
   if(full){last=now;requestAnimationFrame(render);return}
   if(climate.animated&&!keys.size&&finger===null&&!drag&&!wake&&avg<.01&&v.lengthSq()<.0001&&Math.abs(yaw-targetYaw)<.0001&&Math.abs(pitch-targetPitch)<.0001&&now-climate.last<33){requestAnimationFrame(render);return}
-  if(!climate.animated&&!keys.size&&finger===null&&avg<.01&&v.lengthSq()<.0001&&Math.abs(yaw-targetYaw)<.0001&&Math.abs(pitch-targetPitch)<.0001&&!wake){
+  if(!life.busy&&!climate.animated&&!keys.size&&finger===null&&avg<.01&&v.lengthSq()<.0001&&Math.abs(yaw-targetYaw)<.0001&&Math.abs(pitch-targetPitch)<.0001&&!wake){
    idle+=dt
    if(idle>4){last=now;frames=0;time=now;requestAnimationFrame(render);return}
   }else idle=0
@@ -384,7 +408,7 @@ async function main(){
   if(document.body.dataset.ready!=='true')document.body.dataset.ready='true'
   requestAnimationFrame(render)
  }
- if(location.hash==='#qa')window.qa={jump,p,v,nav,step,keys,camera,renderer,hero,info:()=>({x:p.x,z:p.z,dist,yaw,avg,draws:renderer.info.render.calls,tris:renderer.info.render.triangles})}
+ if(location.hash==='#qa')window.qa={life,jump,p,v,nav,step,keys,camera,renderer,hero,info:()=>({x:p.x,z:p.z,dist,yaw,avg,draws:renderer.info.render.calls,tris:renderer.info.render.triangles})}
  requestAnimationFrame(render)
 }
 main().catch(e=>{$('step').textContent='载入失败 · '+e.message;document.body.dataset.ready='error';console.error(e)})

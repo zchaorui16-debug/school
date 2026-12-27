@@ -89,6 +89,25 @@ body.turned[data-mode=map] nav{top:auto;width:auto;bottom:10px}
  body.turned header>div{display:none}
  body.turned nav{width:calc(100dvh - 105px)}
 }
+#actions{position:absolute;right:20px;bottom:25px;display:flex;align-items:center;gap:10px;pointer-events:auto}
+#actions button{touch-action:none;font-size:15px;font-weight:700;border:1px solid #fff8;box-shadow:0 3px 12px #14293444}
+#leap{background:#10272edd;width:66px;height:66px;border-radius:50%;padding:0}
+#use{background:#b4f1d8;color:#10272e;padding:14px 18px;border-radius:28px}
+#state{bottom:102px;right:16px;padding:7px 11px;font-size:12px;pointer-events:none}
+#wallet{display:block;color:#ffda93;text-align:right;margin-top:3px}
+#gesture{display:none}
+#notice{position:absolute;bottom:22%;left:50%;transform:translateX(-50%);width:max-content;max-width:80%;padding:9px 14px;border-radius:18px;background:#10272eee;text-align:center;pointer-events:none}
+#menu{position:absolute;inset:0;background:#081d295e;display:grid;place-items:center;pointer-events:auto;z-index:8}
+#menu article{width:min(310px,91%);background:#fff8eb;color:#46201b;border-radius:22px;overflow:hidden;box-shadow:0 14px 52px #20131255;text-align:center}
+#menu h2{margin:0;background:#c6152a;padding:13px;color:white;font-size:19px;letter-spacing:3px}
+#menu h3{font-size:22px;margin:18px 0 6px}
+#menu p{margin:8px 0 14px}
+#menu button{margin:0 3px 16px;background:#efdcca;font-weight:600;min-height:44px}
+#menu #buy{background:#c6152a;color:white}
+#menu #buy:disabled{opacity:.65}
+@media(max-width:520px){body:not(.turned) #actions{right:12px;gap:6px}#use{padding:12px 13px}}
+body.turned #notice{bottom:12px;font-size:12px;max-width:40%}
+@media(max-height:520px){#notice{bottom:12px;font-size:12px;max-width:40%}}
 </style>
 <iframe hidden id="original" title="三维校园查看器"></iframe><canvas tabindex="0" id="view"></canvas><div id="load">太原学院 · 汾东校区<small id="step">正在载入三维校园</small></div>
 <div class="ui">
@@ -102,6 +121,13 @@ body.turned[data-mode=map] nav{top:auto;width:auto;bottom:10px}
 <label>时间　<span id="hour"></span><input type="range" id="clock" min="0" max="1439"></label><div id="readout"></div>
 <details><summary>太阳位置</summary>方位<input type="range" id="az" min="0" max="359">高度<input type="range" id="alt" min="0" max="90"><button id="follow">跟随时间</button></details><button hidden id="sunward"></button></fieldset></div>
 <div id="radar" class="panel"><canvas id="mini" width="370" height="306"></canvas><span>北</span></div>
-<footer class="panel" id="tips"><kbd>M</kbd> 3D 全图　<kbd>W A S D</kbd> 移动　<kbd>Shift</kbd> 跑步　拖动转向　滚轮调距离　<kbd>R</kbd> 复位</footer>
-<div id="state" class="panel"><i></i><span id="speed">第三人称</span></div></div>
-<script src="walk.js?v=26hd"></script></html>
+<footer class="panel" id="tips"><kbd>WASD</kbd> 移动　<kbd>Shift</kbd> 跑步　<kbd>空格</kbd> 跳跃　<kbd>F</kbd> 互动　拖动转向　<kbd>M</kbd> 全图</footer>
+<div id="state" class="panel"><i></i><span id="speed">第三人称</span><span id="wallet"></span></div>
+<div id="actions"><button hidden id="use" aria-keyshortcuts="F"></button><button id="leap" aria-keyshortcuts="Space">跳跃</button></div>
+<div id="notice" role="status" hidden></div>
+<div id="menu" hidden><article role="dialog" aria-label="蜜雪冰城点单">
+<h2>蜜雪冰城 · 校园店</h2><h3>珍珠奶茶</h3><p>喝下后可自由飞行 60 秒</p>
+<p>仅使用虚拟校园币，无需真实付款</p>
+<button id="cancel">取消</button><button id="buy">4 校园币 · 购买</button>
+</article></div></div>
+<script src="walk.js?v=27life"></script></html>

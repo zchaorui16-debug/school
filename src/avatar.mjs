@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {bicycle,drink} from './campus-life.mjs'
 export function walker(){
  const root=new T.Group(), body=new T.Group();root.add(body)
  const navy=0x23354d,coat=0x1a817e,skin=0xeab48e,cream=0xfff4d9,hair=0x2c242b,bag=0xc37838
@@ -41,19 +42,47 @@ export function walker(){
  gr.addColorStop(0,'#000a');gr.addColorStop(1,'#0000');ctx.fillStyle=gr;ctx.fillRect(0,0,64,64)
  const shadow=new T.Mesh(new T.PlaneGeometry(1.35,.94),new T.MeshBasicMaterial({map:new T.CanvasTexture(shade),transparent:true,depthWrite:false}))
  shadow.rotation.x=-Math.PI/2;shadow.position.y=.015;root.add(shadow)
- let phase=0
- function pose(speed,dt){
+ const bike=bicycle(),cup=drink()
+ root.add(bike.g);body.add(cup)
+ let phase=0,pedal=0
+ function pose(speed,dt,life){
+  const ride=life.riding,fly=life.airborne
+  bike.g.visible=ride;cup.visible=!!life.cup
+  shadow.visible=life.lift<.1
+  cup.position.set(.23,life.cup===2?1.44:1.04,life.cup===2?-.205:-.28)
+  cup.rotation.x=life.cup===2?.28:0
+  if(ride){pedal+=speed*dt/ .92;bike.spin(pedal)}
   const w=Math.min(1,speed/1.8),r=Math.min(1,Math.max(0,(speed-3)/4))
   phase+=dt*(8+5*r)*w
   body.position.y=w*(.027+.026*r)*(-Math.cos(2*phase))
   torso.rotation.x=-.045-.17*r
   torso.rotation.y=.11*w*Math.sin(phase)
+  body.position.z=ride?.15:0
+  if(ride||fly||life.lift){
+   body.position.y=ride?.045:0
+   torso.rotation.x=ride?-.34:fly?-.48:-.16
+   torso.rotation.y=0
+  }
   for(const {side,hip,knee,arm,elbow} of limbs){
+   arm.rotation.z=0
+   if(ride){
+    const a=pedal+(side>0?Math.PI:0),down=.565-.17*Math.cos(a),forward=.15+.17*Math.sin(a)
+    const bend=Math.acos(T.MathUtils.clamp((down*down+forward*forward-.3528)/.3528,-1,1))
+    hip.rotation.x=Math.atan2(forward,down)+bend/2;knee.rotation.x=-bend
+    arm.rotation.x=1.1;elbow.rotation.x=1.17
+    continue
+   }
+   if(fly||life.lift){
+    hip.rotation.x=fly?-.28+side*.12:.78+side*.23;knee.rotation.x=fly?-.17:-1
+    arm.rotation.x=.45;arm.rotation.z=side*(fly?1.62:1.12);elbow.rotation.x=.15
+    continue
+   }
    const t=side*Math.sin(phase)*w
    hip.rotation.x=t*(.56+.34*r)+.12*w
    knee.rotation.x=-.05-(.68+.68*r)*Math.max(0,side*Math.cos(phase))*w
    arm.rotation.x=-t*(.55+.34*r)-.17*w
    elbow.rotation.x=.16+w*(.25+.71*r)
+   if(life.cup&&side>0){arm.rotation.x=life.cup===2?1.4:.25;elbow.rotation.x=life.cup===2?1.93:.65}
   }
  }
  return {root,pose}
