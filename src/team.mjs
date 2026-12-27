@@ -7,7 +7,7 @@ const bytes=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),c
 async function mailbox(invite){
  const raw=bytes(invite)
  if(raw.length!==24)throw Error('请粘贴完整的 32 位组队码')
- const channel=code(raw.slice(0,8))
+ const channel='hunt1'+code(raw.slice(0,8))
  const key=await crypto.subtle.importKey('raw',raw.slice(8),'AES-GCM',false,['encrypt','decrypt'])
  const url=cfg.url+'/v1/data/handshakes'
  async function request(query,body,attempt=0){
@@ -45,13 +45,13 @@ async function mailbox(invite){
  }
  return {send,read}
 }
-export function network(onStatus,onChat,onWorld,position){
+export function network(onStatus,onChat,onWorld,position,game){
  let session=null
  const clean=v=>String(v??'').replace(/[\x00-\x1f]/g,'').slice(0,100)
  function leave(note='已退出队伍'){
   const s=session;session=null
   if(s){clearInterval(s.tick);clearTimeout(s.timer);for(const p of s.peers.values())p.pc.close()}
-  onWorld([]);onStatus(note,'',0)
+  game.clear();onWorld([]);onStatus(note,'',0)
  }
  function transmit(dc,data){
   if(dc?.readyState==='open'&&dc.bufferedAmount<50000)dc.send(JSON.stringify(data))
@@ -59,7 +59,7 @@ export function network(onStatus,onChat,onWorld,position){
  function broadcast(s,data){for(const p of s.peers.values())transmit(p.dc,data)}
  function chat(text){
   const s=session
-  if(!s||!s.connected||!text.trim())return false
+  if(!s||!s.connected||!text.trim()||!game.canChat(s.id))return false
   const data={text:clean(text.trim())}
   if(s.host){broadcast(s,{...data,from:s.name});onChat(s.name,data.text)}
   else transmit(s.peers.get('host')?.dc,data)
@@ -80,9 +80,18 @@ export function network(onStatus,onChat,onWorld,position){
     if(!active())return
     if(s.host){
      const all=[self(),...[...s.peers.values()].filter(p=>p.open).map(p=>p.player)]
-     onWorld(all.slice(1));broadcast(s,{all})
+     s.total=all.length;const match=game.hostTick(all,s.id)
+     const members=match?all.map(({id,name})=>({id,name})):all
+     game.sync(match,s.id,true);onWorld(members.slice(1))
+     for(const peer of s.peers.values()){
+      const me=match?.players.find(a=>a.id===peer.player.id)
+      const conceal=match&&match.phase!=='result'&&(!me?.alive||(match.phase==='hide'&&me.seek))
+      const frame=conceal?{...match,players:match.players.map(a=>a.seek?a:
+       {id:a.id,name:a.name,alive:a.alive,seek:false,by:a.by,left:a.left})}:match
+      transmit(peer.dc,{all:members,match:frame})
+     }
      if(s.count!==all.length){s.count=all.length;status('房主',s.count)}
-    }else transmit(s.peers.get('host')?.dc,{pos:position()})
+    }else transmit(s.peers.get('host')?.dc,{pos:position(),move:game.move()})
    }
    async function link(id,offer){
     const pc=new RTCPeerConnection({iceServers:[{urls:['stun:stun.miwifi.com:3478','stun:stun.l.google.com:19302']}]})
@@ -108,11 +117,13 @@ export function network(onStatus,onChat,onWorld,position){
       if(!m)return
       if(s.host){
        if(Array.isArray(m.pos)&&m.pos.length===7&&m.pos.every(Number.isFinite))peer.player.pos=m.pos
-       if(typeof m.text==='string'&&Date.now()-(peer.sent||0)>380){
+       if(m.move)game.receive(id,m.move)
+       if(m.event)game.handle(id,m.event)
+       if(game.canChat(id)&&typeof m.text==='string'&&Date.now()-(peer.sent||0)>380){
         peer.sent=Date.now();const text=clean(m.text);broadcast(s,{text,from:peer.player.name});onChat(peer.player.name,text)
        }
       }else if(Array.isArray(m.all)&&m.all.length<=6){
-       onWorld(m.all.filter(v=>v&&v.id!==s.id))
+       game.sync(m.match,s.id,false);onWorld(m.all.filter(v=>v&&v.id!==s.id))
        if(s.count!==m.all.length){s.count=m.all.length;status('已组队',s.count)}
       }else if(typeof m.text==='string')onChat(clean(m.from),clean(m.text))
      }
@@ -159,5 +170,10 @@ export function network(onStatus,onChat,onWorld,position){
   }catch(e){if(active())leave('组队失败，请检查组队码或网络')}
  }
  addEventListener('pagehide',()=>{if(session)leave()})
- return {connect,leave,chat,get active(){return !!session}}
+ function event(data){
+  if(!session)return
+  if(session.host)game.handle(session.id,data)
+  else transmit(session.peers.get('host')?.dc,{move:game.move(),event:data})
+ }
+ return {connect,leave,chat,event,get count(){return session?.total||0},get host(){return !!session?.host},get active(){return !!session}}
 }

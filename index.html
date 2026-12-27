@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>太原学院汾东校区 · 3D 数字校园 V0.28</title>
+<title>太原学院汾东校区 · 校园躲猫猫 · 组队试玩</title>
 <link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#142934;color:white;font:14px "Microsoft YaHei UI",sans-serif;overflow:hidden;user-select:none}#view{width:100vw;height:100vh;display:block;touch-action:none;cursor:grab;outline:none}#view:active{cursor:grabbing}
@@ -134,6 +134,35 @@ body.turned #hub{top:74px}
 @media(max-width:660px){body:not(.turned) #drawer:has(#dress:not([hidden])){width:174px}body:not(.turned) #clothes{grid-template-columns:1fr}body:not(.turned) #drawer:has(#dress:not([hidden])) [data-tab=party]{display:none}}
 body.turned #drawer{width:min(328px,48%)}
 @media(orientation:landscape){#drawer{width:min(328px,48%)}}
+#huntBox{margin:12px 0;border:1px solid #ffd58155;padding:12px;border-radius:14px}
+#huntBox strong{color:#ffdb89}
+#hunt{position:absolute;inset:0;pointer-events:none}
+#hunt button{pointer-events:auto;touch-action:none;border-radius:24px;background:#143442ed;border:1px solid #fff6;color:white;font-weight:bold;min-height:46px}
+#roundTop,#huntTip,#roleInfo{position:absolute;left:50%;transform:translateX(-50%);border-radius:18px;padding:8px 14px;background:#102731ec;color:#e9fff9;text-align:center;white-space:nowrap}
+#roundTop{top:11px;color:#ffdc91;font-size:15px;z-index:3}
+#roleInfo{top:55px;color:#acffe2;z-index:3}
+#huntTip{bottom:12px;font-size:13px;z-index:2}
+#huntKeys{position:absolute;bottom:52px;right:20px;display:flex;align-items:center;gap:10px}
+#hunt #huntAct{background:#a3f6ce;color:#12363c;min-width:74px;height:74px;border-radius:50%;padding:0 7px}
+body[data-hunt=seek] #hunt #huntAct{background:#ff994b;color:#301b10}
+#huntAlt:disabled{opacity:.52}
+#reticle{display:none;position:absolute;left:50%;top:50%;width:25px;height:25px;transform:translate(-50%,-50%);border:2px solid white;border-radius:50%;box-shadow:0 0 4px #162b32}
+#reticle:before{content:'';position:absolute;inset:8px;background:#ff9b3c;box-shadow:0 0 2px #111;border-radius:50%}
+#blackout,#resultPanel{display:none;position:absolute;inset:0;background:radial-gradient(ellipse at 50% 60%,#225457,#081e2d);place-content:center;text-align:center}
+#blackout strong,#roundResult{font-size:clamp(20px,4vw,30px);color:#ffdd99}
+#resultPanel{background:#091e29ed;pointer-events:auto;overflow:auto;place-content:safe center;padding:16px}
+#board{white-space:pre-line;line-height:1.75;margin:12px}
+#hunt #again{background:#abffdb;color:#0f3334}
+body[data-hunt=blind] #blackout,body[data-hunt=result] #resultPanel{display:grid}
+body[data-hunt=seek] #reticle{display:block}
+body[data-hunt] .ui>nav,body[data-hunt] .ui>header,body[data-hunt] #settings,body[data-hunt] #closet,body[data-hunt] #radar,body[data-hunt] #state,body[data-hunt] #actions,body[data-hunt] #tips,body[data-hunt] #notice,body[data-hunt] [data-tab=dress],body[data-hunt=result] #roundTop,body[data-hunt=result] #roleInfo,body[data-hunt=result] #huntTip,body[data-hunt=result] #huntKeys,body[data-hunt=blind] #huntKeys,body[data-hunt=blind] #stick,body[data-hunt=watch] #stick,body[data-hunt=result] #stick{display:none!important}
+body[data-hunt] #hub{top:11px;left:7px;z-index:3}
+body[data-hunt] #friends{font-size:12px;padding:9px}
+body[data-hunt] #drawer{z-index:15}
+body[data-hunt=result] #hub{display:none}
+#huntRotate{position:absolute;top:8px;right:8px;z-index:4}
+@media(orientation:landscape){#huntRotate{display:none}}
+@media(max-width:390px){#roundTop{font-size:12px;padding:9px 7px}#hunt #huntRotate{font-size:12px;padding:8px}#huntKeys{right:10px;gap:4px}#huntAlt{padding:9px}#huntTip{font-size:12px}}
 </style>
 <iframe hidden id="original" title="三维校园查看器"></iframe><canvas tabindex="0" id="view"></canvas><div id="load">太原学院 · 汾东校区<small id="step">正在载入三维校园</small></div>
 <div class="ui">
@@ -160,9 +189,17 @@ body.turned #drawer{width:min(328px,48%)}
 <p>或粘贴好友发来的组队码</p><input id="pin" placeholder="32 位组队码" maxlength="32" autocomplete="off"><button id="join">加入队伍</button>
 <p>仅和信任的朋友分享。组队使用浏览器直连，队友可能看到网络地址。房主退出后解散，消息不存档。</p></div>
 <div id="invite" hidden><input id="code" readonly><button id="copyCode">复制组队码</button></div>
+<div id="huntBox" hidden><strong>中轴广场 · 躲猫猫</strong><p>2 至 6 人开局，房主开始后全队进入。22 秒藏身，120 秒搜寻。躲藏方有两次变形机会，搜寻方用彩弹枪命中一次即可淘汰。中途加入先观战。</p><button id="huntHost" class="primary" hidden>开始躲猫猫</button></div>
 <p id="members"></p><div id="feedLog" role="log"></div>
 <form id="chatBox" hidden><input id="msg" maxlength="100" autocomplete="off" placeholder="发送队伍消息"><button class="primary">发送</button></form>
 <button id="exitTeam" hidden>退出队伍</button></section></div>
+<div id="hunt" hidden>
+<div id="blackout"><strong id="blindText"></strong><p>倒计时结束后开放视野</p></div>
+<div id="roundTop"><b id="roundInfo"></b></div><div id="roleInfo"></div><div id="reticle"></div>
+<button id="huntRotate" onclick="document.getElementById('rotate').click()">横屏</button>
+<div id="huntTip"></div><div id="huntKeys"><button id="huntAlt"></button><button id="huntAct"></button></div>
+<div id="resultPanel"><strong id="roundResult"></strong><div id="board"></div><div><button id="again">再来一局</button> <button id="leaveRound">返回组队</button></div></div>
+</div>
 <div id="arena" hidden><canvas></canvas><b></b><button>退出球场</button></div>
 <div id="actions"><button hidden id="use" aria-keyshortcuts="F"></button><button id="leap" aria-keyshortcuts="Space">跳跃</button></div>
 <div id="notice" role="status" hidden></div>
@@ -171,4 +208,4 @@ body.turned #drawer{width:min(328px,48%)}
 <p>仅使用虚拟校园币，无需真实付款</p>
 <button id="cancel">取消</button><button id="buy">4 校园币 · 购买</button>
 </article></div></div>
-<script src="walk.js?v=28team"></script></html>
+<script src="walk.js?v=29hunt"></script></html>

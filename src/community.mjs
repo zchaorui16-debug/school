@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {walker} from './avatar.mjs'
+import {hunt} from './hunt.mjs'
 import {network} from './team.mjs'
 import {courts} from './sports.mjs'
 const $=id=>document.getElementById(id)
@@ -105,8 +106,8 @@ export function community(scene,hero,p,nav,spots,life,floor,release){
  const others=new Map(),free=[]
  function status(note,pin,count){
   $('net').textContent=note+(count?' · '+count+'/6':'')
-  $('connectBox').hidden=team.active;$('exitTeam').hidden=!team.active;$('chatBox').hidden=!count
-  $('invite').hidden=!pin;if($('code').value!==pin)$('copyCode').textContent='复制组队码';$('code').value=pin
+  $('connectBox').hidden=team.active;$('exitTeam').hidden=!team.active;$('chatBox').hidden=!count||(huntMode.active&&!huntMode.self?.alive)
+  $('huntBox').hidden=!count;$('invite').hidden=!pin;if($('code').value!==pin)$('copyCode').textContent='复制组队码';$('code').value=pin
   $('friends').textContent=count?'队聊 '+count:'组队'
   if(!team.active)$('feedLog').replaceChildren()
  }
@@ -152,7 +153,9 @@ export function community(scene,hero,p,nav,spots,life,floor,release){
    a.target=u.pos
   }
  }
- const team=network(status,message,world,()=>[p.x,hero.root.position.y,p.z,hero.root.rotation.y,outfit,life.riding?1:life.airborne?2:0,life.power.scale])
+ const huntMode=hunt(scene,nav,floor,hero,p,life,games,release)
+ const team=network(status,message,world,()=>[p.x,hero.root.position.y,p.z,hero.root.rotation.y,outfit,life.riding?1:life.airborne?2:0,life.power.scale],huntMode)
+ huntMode.bind(team)
  $('create').onclick=()=>team.connect($('nickname').value)
  $('join').onclick=()=>{const code=$('pin').value.trim();if(code.length!==32){$('net').textContent='请输入 32 位组队码';return}team.connect($('nickname').value,code)}
  $('exitTeam').onclick=()=>team.leave()
@@ -189,6 +192,12 @@ export function community(scene,hero,p,nav,spots,life,floor,release){
   else{selected=nearCat();catMenu()}
  }
  function update(dt){
+  if(huntMode.active){
+   people(0,{x:1000,z:1000})
+   for(const a of cats)a.g.visible=false
+   for(const a of others.values())a.root.visible=false
+   return
+  }
   const tick=life.power.active===2?0:dt
   clock+=tick;people(tick,p)
   for(const a of cats){
@@ -217,5 +226,5 @@ export function community(scene,hero,p,nav,spots,life,floor,release){
  function markers(c){
   for(const a of peers){c.fillStyle='#7eeeff';c.beginPath();c.arc(185+(a.pos[0]-p.x)*1.56,153+(a.pos[2]-p.z)*1.56,7,0,7);c.fill()}
  }
- return {games,team,update,markers,hide,cats,get open(){return !$('drawer').hidden},get players(){return others.size}}
+ return {games,hunt:huntMode,team,update,markers,hide,cats,get open(){return !$('drawer').hidden},get players(){return others.size}}
 }

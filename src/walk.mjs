@@ -272,7 +272,7 @@ async function main(){
  let touchButton
  const ui=document.querySelector('.ui')
  ui.addEventListener('touchstart',e=>{
-  if(e.target.closest('#drawer')){touchButton=null;return}
+  if(e.target.closest('#drawer,#hunt')){touchButton=null;return}
   const button=e.target.closest('button')
   touchButton=button&&button!==$('leap')&&e.touches.length===1?button:null
  },{passive:true})
@@ -295,6 +295,14 @@ async function main(){
   if(!$('menu').hidden){if(e.code==='Escape')$('menu').hidden=true;return}
   if(e.code==='Escape'){$('settings').hidden=true;canvas.focus();keys.clear();return}
   if(/INPUT|SELECT/.test(e.target.tagName))return
+  if(club.hunt.active){
+   if(['KeyM','KeyR','Space','KeyF','KeyE'].includes(e.code)){
+    e.preventDefault()
+    if(!e.repeat&&['Space','KeyF'].includes(e.code))club.hunt.act()
+    if(!e.repeat&&e.code==='KeyR')club.hunt.alt()
+    return
+   }
+  }
   if(e.code==='KeyM'&&!e.repeat){toggleMap();return}
   if(full)return
   if(e.code==='Space'||e.code==='KeyF'){
@@ -319,6 +327,7 @@ async function main(){
  canvas.onpointerdown=e=>{if(full||drag!=null)return;if(club.open)club.hide();canvas.focus();$('settings').hidden=true;canvas.setPointerCapture(e.pointerId);drag=e.pointerId;lastX=e.clientX;lastY=e.clientY}
  canvas.onpointermove=e=>{if(e.pointerId===drag){
   const dx=e.clientX-lastX,dy=e.clientY-lastY
+  if(club.hunt.active){club.hunt.turn(turned?dy:dx,turned?-dx:dy);lastX=e.clientX;lastY=e.clientY;return}
   targetYaw+=(turned?dy:dx)*(e.pointerType==='touch'?.008:.004)
   targetPitch=clamp(targetPitch+(turned?-dx:dy)*.003,-.11,.56)
   lastX=e.clientX;lastY=e.clientY
@@ -378,14 +387,19 @@ async function main(){
  for(const e of ['keydown','pointermove','pointerdown','wheel','resize','change','input','focus'])addEventListener(e,()=>{wake=true;idle=0})
  function render(now){
   const dt=clamp((now-last)/1000,.001,.16);
+  if(club.hunt.active&&full)toggleMap()
   if(full||club.games.active){last=now;requestAnimationFrame(render);return}
-  if(climate.animated&&!keys.size&&finger===null&&!drag&&!wake&&avg<.01&&v.lengthSq()<.0001&&Math.abs(yaw-targetYaw)<.0001&&Math.abs(pitch-targetPitch)<.0001&&now-climate.last<33){requestAnimationFrame(render);return}
+  if(!club.hunt.active&&climate.animated&&!keys.size&&finger===null&&!drag&&!wake&&avg<.01&&v.lengthSq()<.0001&&Math.abs(yaw-targetYaw)<.0001&&Math.abs(pitch-targetPitch)<.0001&&now-climate.last<33){requestAnimationFrame(render);return}
   if(!club.team.active&&!life.busy&&!climate.animated&&!keys.size&&finger===null&&avg<.01&&v.lengthSq()<.0001&&Math.abs(yaw-targetYaw)<.0001&&Math.abs(pitch-targetPitch)<.0001&&!wake){
    idle+=dt
    if(idle>4){last=now;frames=0;time=now;requestAnimationFrame(render);return}
   }else idle=0
   last=now;wake=false
-  step(dt)
+  if(club.hunt.active){
+   const f=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')-axis.y,r=held('KeyD')-held('KeyA')+axis.x
+   club.hunt.turn(300*dt*(held('ArrowRight')-held('ArrowLeft')),0)
+   club.hunt.step(dt,camera,club.open?0:f,club.open?0:r)
+  }else step(dt)
   club.update(dt)
   light.beforeFrame(camera)
   if(scene.fog)scene.fog.density=eco?.009:.0041
@@ -408,7 +422,7 @@ async function main(){
   greens(camera.position,full,eco,false,eco)
   climate.update(camera,now,eco)
   renderer.render(scene,camera)
-  if((now-lastHud>80||!lastHud)){hud();lastHud=now}
+  if(!club.hunt.active&&(now-lastHud>80||!lastHud)){hud();lastHud=now}
   if(!shadow)frames++
   if(frames<=1){time=now}
   if(now-time>1150&&frames>5){
