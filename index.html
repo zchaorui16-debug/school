@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>太原学院汾东校区 · 3D 数字校园 V0.25</title>
+<title>太原学院汾东校区 · 3D 数字校园 V0.28</title>
 <link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#142934;color:white;font:14px "Microsoft YaHei UI",sans-serif;overflow:hidden;user-select:none}#view{width:100vw;height:100vh;display:block;touch-action:none;cursor:grab;outline:none}#view:active{cursor:grabbing}
@@ -108,6 +108,32 @@ body.turned[data-mode=map] nav{top:auto;width:auto;bottom:10px}
 @media(max-width:520px){body:not(.turned) #actions{right:12px;gap:6px}#use{padding:12px 13px}}
 body.turned #notice{bottom:12px;font-size:12px;max-width:40%}
 @media(max-height:520px){#notice{bottom:12px;font-size:12px;max-width:40%}}
+#hub{position:absolute;left:14px;top:106px;display:flex;pointer-events:auto;gap:5px}
+#hub button,#drawer button{padding:10px 13px;background:#163641ec;border:1px solid #ffffff50;border-radius:13px;color:#fff;font-weight:600}
+#drawer{z-index:12;position:absolute;top:12px;left:12px;width:min(360px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;overscroll-behavior:contain;padding:14px;background:#102e39f7;border:1px solid #ffffff4a;border-radius:19px;pointer-events:auto;box-shadow:0 12px 40px #0c1d2755}
+#drawer section{padding:9px 2px}
+#drawer h3{margin:10px 0;font-size:17px}
+#drawer button.active,#drawer .primary{background:#b4f1d8;color:#132e34}
+#drawer button:disabled{opacity:.55}
+#drawer p{line-height:1.55;color:#c0d7d9;margin:10px 0;font-size:13px}
+#drawer input{box-sizing:border-box;width:100%;min-height:41px;margin:5px 0 8px;padding:8px 10px;color:#153942;border-radius:10px;border:0;font:16px sans-serif}
+#closeHub{float:right}#feedLog{max-height:132px;overflow:auto;overflow-wrap:anywhere;line-height:1.7}
+#members{overflow-wrap:anywhere}#clothes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#members button{margin:2px;font-size:13px}#exitTeam{margin-top:8px}
+#clothes select{background:#214c56;margin-left:4px;width:auto;color:white;padding:9px}
+#arena{position:absolute;inset:0;pointer-events:auto;z-index:20;background:#092b37}
+#arena canvas{width:100%;height:100%;touch-action:none;display:block}
+#arena b,#arena button{position:absolute;top:9px;background:#082537c9;padding:10px 12px;border-radius:14px}
+#arena button{right:12px}#arena b{left:12px;pointer-events:none}
+#menu select{font-weight:bold;background:#f6e5d2;width:88%;margin-top:15px;color:#472326;min-height:40px;padding:8px;text-align:center}
+#menu article{max-height:96%;overflow:auto}
+@media(max-width:780px),(any-pointer:coarse){#hub{top:136px}#hub button{font-size:13px;padding:9px 11px}}
+@media(orientation:landscape) and (max-height:540px),(any-pointer:coarse) and (min-width:700px){#hub{top:74px}}
+body.turned #hub{top:74px}
+@media(max-width:650px){#arena b{font-size:12px;padding:9px 6px}}
+@media(max-width:660px){body:not(.turned) #drawer:has(#dress:not([hidden])){width:174px}body:not(.turned) #clothes{grid-template-columns:1fr}body:not(.turned) #drawer:has(#dress:not([hidden])) [data-tab=party]{display:none}}
+body.turned #drawer{width:min(328px,48%)}
+@media(orientation:landscape){#drawer{width:min(328px,48%)}}
 </style>
 <iframe hidden id="original" title="三维校园查看器"></iframe><canvas tabindex="0" id="view"></canvas><div id="load">太原学院 · 汾东校区<small id="step">正在载入三维校园</small></div>
 <div class="ui">
@@ -123,11 +149,26 @@ body.turned #notice{bottom:12px;font-size:12px;max-width:40%}
 <div id="radar" class="panel"><canvas id="mini" width="370" height="306"></canvas><span>北</span></div>
 <footer class="panel" id="tips"><kbd>WASD</kbd> 移动　<kbd>Shift</kbd> 跑步　<kbd>空格</kbd> 跳跃　<kbd>F</kbd> 互动　拖动转向　<kbd>M</kbd> 全图</footer>
 <div id="state" class="panel"><i></i><span id="speed">第三人称</span><span id="wallet"></span></div>
+<div id="hub"><button id="closet">换装</button><button id="friends">组队</button></div>
+<div id="drawer" hidden>
+<button id="closeHub" aria-label="关闭">×</button><button data-tab="dress">衣柜</button> <button data-tab="party">队聊</button>
+<section id="dress" hidden><h3>我的穿搭</h3><div id="clothes"></div><p>自动保存到这台设备。组队后队友也能看到你的穿搭。</p></section>
+<section id="catPane" hidden><h3 id="catTitle"></h3><p>摸头 +1，喂食 +2。好感达到 2 就能一起逛校园。</p>
+<button id="pet">摸摸头</button> <button id="feed">喂食 · 1 币</button> <button id="catFollow">跟我走</button></section>
+<section id="party" hidden><h3 id="net">六人小队</h3>
+<div id="connectBox"><input id="nickname" placeholder="你的昵称" maxlength="10"><button id="create" class="primary">创建队伍</button>
+<p>或粘贴好友发来的组队码</p><input id="pin" placeholder="32 位组队码" maxlength="32" autocomplete="off"><button id="join">加入队伍</button>
+<p>仅和信任的朋友分享。组队使用浏览器直连，队友可能看到网络地址。房主退出后解散，消息不存档。</p></div>
+<div id="invite" hidden><input id="code" readonly><button id="copyCode">复制组队码</button></div>
+<p id="members"></p><div id="feedLog" role="log"></div>
+<form id="chatBox" hidden><input id="msg" maxlength="100" autocomplete="off" placeholder="发送队伍消息"><button class="primary">发送</button></form>
+<button id="exitTeam" hidden>退出队伍</button></section></div>
+<div id="arena" hidden><canvas></canvas><b></b><button>退出球场</button></div>
 <div id="actions"><button hidden id="use" aria-keyshortcuts="F"></button><button id="leap" aria-keyshortcuts="Space">跳跃</button></div>
 <div id="notice" role="status" hidden></div>
 <div id="menu" hidden><article role="dialog" aria-label="蜜雪冰城点单">
-<h2>蜜雪冰城 · 校园店</h2><h3>珍珠奶茶</h3><p>喝下后可自由飞行 60 秒</p>
+<h2>蜜雪冰城 · 校园店</h2><select id="flavour" aria-label="选择饮品"></select><p id="ability"></p>
 <p>仅使用虚拟校园币，无需真实付款</p>
 <button id="cancel">取消</button><button id="buy">4 校园币 · 购买</button>
 </article></div></div>
-<script src="walk.js?v=27life"></script></html>
+<script src="walk.js?v=28team"></script></html>

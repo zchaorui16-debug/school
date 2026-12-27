@@ -4,7 +4,7 @@ export function walker(){
  const root=new T.Group(), body=new T.Group();root.add(body)
  const navy=0x23354d,coat=0x1a817e,skin=0xeab48e,cream=0xfff4d9,hair=0x2c242b,bag=0xc37838
  function add(g,geo,col,x,y,z){
-  const o=new T.Mesh(geo,new T.MeshStandardMaterial({color:col,roughness:.86}))
+  const o=new T.Mesh(geo,new T.MeshStandardMaterial({color:col,roughness:.86}));o.userData.fabric=col
   o.position.set(x,y,z);g.add(o);return o
  }
  function oval(g,c,x,y,z,w,h,d){
@@ -44,6 +44,23 @@ export function walker(){
  shadow.rotation.x=-Math.PI/2;shadow.position.y=.015;root.add(shadow)
  const bike=bicycle(),cup=drink()
  root.add(bike.g);body.add(cup)
+ const cap=joint(body,0,1.735,0)
+ oval(cap,coat,0,0,0,.166,.102,.17)
+ oval(cap,coat,0,-.026,-.145,.152,.025,.118)
+ cap.visible=false
+ const pony=oval(body,hair,0,1.5,.165,.128,.24,.11);pony.visible=false
+ const fabric=[coat,bag,cream,hair,navy]
+ const colors=[0x1a817e,0xffb242,0xe04550,0x3f64ca,0xa774cb,0x263349,0xfff4d9,0x613723,0xf195b1,0x76ab50,0x2c242b,0xc37838,0x23354d]
+ function dress(n){
+  const code=String(n).padStart(11,'0')
+  cap.visible=code[0]==='1';pony.visible=code[0]==='2'
+  body.traverse(o=>{
+   const i=fabric.indexOf(o.userData.fabric)
+   if(i<0)return
+   o.material.color.setHex(colors[+code.slice(1+i*2,3+i*2)]??fabric[i])
+  })
+ }
+ cup.children[0].material=cup.children[0].material.clone()
  let phase=0,pedal=0
  function pose(speed,dt,life){
   const ride=life.riding,fly=life.airborne
@@ -85,5 +102,5 @@ export function walker(){
    if(life.cup&&side>0){arm.rotation.x=life.cup===2?1.4:.25;elbow.rotation.x=life.cup===2?1.93:.65}
   }
  }
- return {root,pose}
+ return {root,pose,dress,tint:color=>cup.children[0].material.color.setHex(color)}
 }

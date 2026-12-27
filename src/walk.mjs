@@ -5,6 +5,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {setupLight} from './light.mjs'
 import {walker} from './avatar.mjs'
+import {community} from './community.mjs'
 import {campusLife} from './campus-life.mjs'
 import {navigatorFor} from './motion.mjs'
 const $=id=>document.getElementById(id),clamp=T.MathUtils.clamp
@@ -25,6 +26,7 @@ async function unpack(id){
 }
 const spots=[['南门',166,393,0],['图书馆',157,162,2.16],['报告厅',191,231,1.57],['中轴花园',160,130,0],['行政楼',163,158,-2.21],['足球场',29,95,-1.57],['篮球场',-154,-122,0],['北操场',-140,-190,0],['七号教学楼',-51,-309,1.57],['六号教学楼',23,-129,0],['宿舍区',-300,-120,.2],['新食堂',-162,211,0],['十号教学楼',-124,307,3.14],['南门林荫道',166,331,0],['图书馆南门',233,204,0],['行政楼台阶',141,184.2,-1.5708],['中轴广场',160,205,0]]
 spots.push(['蜜雪冰城',-295,-60.5,Math.PI/2],['图书馆单车点',181,195,Math.PI/2],['四号公寓单车点',-270,-140,0])
+spots.push(['乒乓球场',-281,-110,0],['南门猫咪',166,393,0])
 async function main(){
  const canvas=$('view'),scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.06,5200)
  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
@@ -184,8 +186,9 @@ async function main(){
  const ground=()=>.012+bytes[51000000+Math.floor(p.x*5+2500)+5000*Math.floor(p.z*5+2500)]/100
  const keys=new Set(),p={x:0,z:0},v=new T.Vector2()
  const life=campusLife(scene,nav,p,hero)
+ const club=community(scene,hero,p,nav,spots,life,a=>.012+(bytes[51000000+Math.floor(a.x*5+2500)+5000*Math.floor(a.z*5+2500)]||0)/100,()=>release())
  $('use').onclick=()=>{life.interact();life.hud();if(!$('menu').hidden){stopStick();keys.clear();$('settings').hidden=true}}
- function leap(){life.jump();life.hud();wake=true;idle=0}
+ function leap(){life.jump(yaw);life.hud();wake=true;idle=0}
  $('leap').onclick=e=>{if(!e.detail)leap()}
  $('leap').onpointerdown=e=>{
   if(e.button===0){e.preventDefault();leap()}
@@ -256,11 +259,12 @@ async function main(){
   life.reset()
   stopStick()
   if(full)toggleMap()
+  club.hide()
   idx=i;const [,x,z,a]=spots[i]
   Object.assign(p,nav.spawn(x,z));keys.clear();v.set(0,0);yaw=targetYaw=a;pitch=targetPitch=([1,2,4,8,9].includes(i)?.044:i>=14?.11:.21);hero.root.rotation.y=-yaw
   avg=0;hero.root.position.y=ground();dist=zoom;canvas.focus();$('settings').hidden=true
  }
- for(const i of [17,18,19,...Array.from({length:17},(_,j)=>j)])$('jump').add(new Option(spots[i][0],i))
+ for(const i of [20,5,6,21,17,18,19,...Array.from({length:17},(_,j)=>j).filter(j=>j!==5&&j!==6)])$('jump').add(new Option(spots[i][0],i))
  $('jump').onchange=e=>{if(e.target.value!=='')jump(+e.target.value);e.target.value=''}
  $('reset').onclick=()=>jump(0)
  $('env').onclick=()=>{$('settings').hidden=!$('settings').hidden;keys.clear();stopStick()}
@@ -268,6 +272,7 @@ async function main(){
  let touchButton
  const ui=document.querySelector('.ui')
  ui.addEventListener('touchstart',e=>{
+  if(e.target.closest('#drawer')){touchButton=null;return}
   const button=e.target.closest('button')
   touchButton=button&&button!==$('leap')&&e.touches.length===1?button:null
  },{passive:true})
@@ -284,6 +289,9 @@ async function main(){
  },{passive:false})
  addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return
+  if(club.games.active){if(e.code==='Escape')club.games.close();return}
+  if(club.open){if(e.code==='Escape')club.hide();return}
+  if(e.target.tagName==='INPUT')return
   if(!$('menu').hidden){if(e.code==='Escape')$('menu').hidden=true;return}
   if(e.code==='Escape'){$('settings').hidden=true;canvas.focus();keys.clear();return}
   if(/INPUT|SELECT/.test(e.target.tagName))return
@@ -308,7 +316,7 @@ async function main(){
  addEventListener('resize',release)
  addEventListener('blur',release);document.addEventListener('visibilitychange',release)
  let lastX,lastY
- canvas.onpointerdown=e=>{if(full||drag!=null)return;canvas.focus();$('settings').hidden=true;canvas.setPointerCapture(e.pointerId);drag=e.pointerId;lastX=e.clientX;lastY=e.clientY}
+ canvas.onpointerdown=e=>{if(full||drag!=null)return;if(club.open)club.hide();canvas.focus();$('settings').hidden=true;canvas.setPointerCapture(e.pointerId);drag=e.pointerId;lastX=e.clientX;lastY=e.clientY}
  canvas.onpointermove=e=>{if(e.pointerId===drag){
   const dx=e.clientX-lastX,dy=e.clientY-lastY
   targetYaw+=(turned?dy:dx)*(e.pointerType==='touch'?.008:.004)
@@ -326,7 +334,8 @@ async function main(){
   const sx=Math.sin(yaw),cz=Math.cos(yaw)
   let f=held('KeyW','ArrowUp')-held('KeyS','ArrowDown'),r=held('KeyD')-held('KeyA')
   f-=axis.y;r+=axis.x
-  const speed=(life.airborne?17:life.riding?8.5:held('ShiftLeft','ShiftRight')||axis.length()>.92?7:2.65)/Math.max(1,Math.hypot(f,r))
+  if(club.open){f=0;r=0}
+  const speed=(life.power.active===1?19:life.airborne?17:life.riding?8.5:held('ShiftLeft','ShiftRight')||axis.length()>.92?7:2.65)/Math.max(1,Math.hypot(f,r))
   const accel=life.riding?1-Math.exp(-dt*(f||r?2.3:5)):follow
   v.x+=((sx*f+cz*r)*speed-v.x)*accel;v.y+=((sx*r-cz*f)*speed-v.y)*accel
   const bx=p.x,bz=p.z
@@ -342,10 +351,11 @@ async function main(){
 
   hero.root.position.set(p.x,T.MathUtils.lerp(hero.root.position.y,floor,1-Math.exp(-dt*38)),p.z)
   hero.pose(avg,dt,life)
-  const allowed=life.air>4?zoom:nav.boom(p.x,p.z,-sx,cz,Math.max(dist,zoom))
-  dist=Math.min(allowed,dist+(zoom-dist)*(1-Math.exp(-dt*8)))
+  const size=life.power.scale,desired=zoom*(size<1?.3:size>1?2.15:1)
+  const allowed=life.lift>4?desired:nav.boom(p.x,p.z,-sx,cz,Math.max(dist,desired))
+  dist=Math.min(allowed,dist+(desired-dist)*(1-Math.exp(-dt*8)))
   hero.root.visible=dist>.52
-  const eye=hero.root.position.y+1.42,viewPitch=pitch+.52*Math.min(life.air/28,1)
+  const eye=hero.root.position.y+1.42*size,viewPitch=pitch+.52*Math.min(life.lift/28,1)
   camera.position.set(p.x-sx*dist,eye+Math.tan(viewPitch)*dist,p.z+cz*dist)
   camera.rotation.order='YXZ';camera.rotation.set(-viewPitch,-yaw,0)
   camera.fov=58+clamp((avg-3)*1.4,0,5);camera.updateProjectionMatrix()
@@ -353,14 +363,14 @@ async function main(){
  function hud(){
   mini.fillStyle='#142c34';mini.fillRect(0,0,370,306)
   mini.drawImage(base,500+p.x-118,500+p.z-98,236,196,0,0,370,306)
-  mini.save();mini.translate(185,153);mini.rotate(yaw)
+  club.markers(mini);mini.save();mini.translate(185,153);mini.rotate(yaw)
   mini.fillStyle='#a5f9d437';mini.beginPath();mini.moveTo(0,0);mini.arc(0,0,68,-2.12,-1.02);mini.fill()
   mini.fillStyle='#f7d17e';mini.strokeStyle='#10272e';mini.lineWidth=3;mini.beginPath();mini.moveTo(0,-17);mini.lineTo(12,13);mini.lineTo(0,8);mini.lineTo(-12,13);mini.closePath();mini.stroke();mini.fill();mini.restore()
   let near=120,title='校园步道'
   for(const [name,x,z] of spots){const d=Math.hypot(p.x-x,p.z-z);if(d<near){near=d;title=name}}
   $('place').textContent=(turned?'':'汾东校区 · ')+title
   life.hud()
-  $('speed').textContent=life.airborne?'飞行 '+Math.round(life.air)+' m':life.riding?'骑行 '+(avg*3.6).toFixed(1)+' km/h':avg<.08?'第三人称':(avg>3?'跑步  ':'步行  ')+avg.toFixed(1)+' m/s'
+  $('speed').textContent=life.airborne?'高度 '+Math.round(life.lift)+' m':life.riding?'骑行 '+(avg*3.6).toFixed(1)+' km/h':avg<.08?'第三人称':(avg>3?'跑步  ':'步行  ')+avg.toFixed(1)+' m/s'
  }
  jump(0)
  let last=performance.now(),lastHud=0,time=last,idle=0
@@ -368,14 +378,15 @@ async function main(){
  for(const e of ['keydown','pointermove','pointerdown','wheel','resize','change','input','focus'])addEventListener(e,()=>{wake=true;idle=0})
  function render(now){
   const dt=clamp((now-last)/1000,.001,.16);
-  if(full){last=now;requestAnimationFrame(render);return}
+  if(full||club.games.active){last=now;requestAnimationFrame(render);return}
   if(climate.animated&&!keys.size&&finger===null&&!drag&&!wake&&avg<.01&&v.lengthSq()<.0001&&Math.abs(yaw-targetYaw)<.0001&&Math.abs(pitch-targetPitch)<.0001&&now-climate.last<33){requestAnimationFrame(render);return}
-  if(!life.busy&&!climate.animated&&!keys.size&&finger===null&&avg<.01&&v.lengthSq()<.0001&&Math.abs(yaw-targetYaw)<.0001&&Math.abs(pitch-targetPitch)<.0001&&!wake){
+  if(!club.team.active&&!life.busy&&!climate.animated&&!keys.size&&finger===null&&avg<.01&&v.lengthSq()<.0001&&Math.abs(yaw-targetYaw)<.0001&&Math.abs(pitch-targetPitch)<.0001&&!wake){
    idle+=dt
    if(idle>4){last=now;frames=0;time=now;requestAnimationFrame(render);return}
   }else idle=0
   last=now;wake=false
   step(dt)
+  club.update(dt)
   light.beforeFrame(camera)
   if(scene.fog)scene.fog.density=eco?.009:.0041
   const mode=document.body.dataset.light+$('hour').textContent
@@ -408,7 +419,7 @@ async function main(){
   if(document.body.dataset.ready!=='true')document.body.dataset.ready='true'
   requestAnimationFrame(render)
  }
- if(location.hash==='#qa')window.qa={life,jump,p,v,nav,step,keys,camera,renderer,hero,info:()=>({x:p.x,z:p.z,dist,yaw,avg,draws:renderer.info.render.calls,tris:renderer.info.render.triangles})}
+ if(location.hash==='#qa')window.qa={club,life,jump,p,v,nav,step,keys,camera,renderer,hero,info:()=>({x:p.x,z:p.z,dist,yaw,avg,draws:renderer.info.render.calls,tris:renderer.info.render.triangles})}
  requestAnimationFrame(render)
 }
 main().catch(e=>{$('step').textContent='载入失败 · '+e.message;document.body.dataset.ready='error';console.error(e)})

@@ -1,3 +1,4 @@
+import {powers,drinks} from './powers.mjs'
 import * as T from 'three'
 
 // Centers of the parking strips in the existing Fendong scene (x,z,half width,axis).
@@ -99,12 +100,25 @@ function shop(scene){
 export function campusLife(scene,nav,p,hero){
  shop(scene)
  const parked=bicycle().g;scene.add(parked);parked.visible=false
- let coins=10,meters=0,until=0,sipping=0,launch=false,riding=false,dy=0,h=0,air=0,toastUntil=0
+ let coins=30,meters=0,until=0,sipping=0,launch=false,riding=false,dy=0,h=0,air=0,toastUntil=0
+ const power=powers(scene,p,nav,hero,say)
+ let choice=0
+ const extra={label:()=>'',use:()=>{}}
+ for(const [i,[name,ability,seconds,price]] of drinks.entries()){
+  const opt=document.createElement('option');opt.value=i;opt.textContent=name+' · '+price+' 币';$('flavour').add(opt)
+ }
+ function details(){
+  choice=+$('flavour').value
+  $('ability').textContent=drinks[choice][1]+' · '+drinks[choice][2]+' 秒'
+  $('buy').disabled=coins<drinks[choice][3]
+  $('buy').textContent=$('buy').disabled?'余额不足':drinks[choice][3]+' 校园币 · 购买'
+ }
+ $('flavour').onchange=details
  let lastSafe={x:166,z:393},landing=null,heldCup=false
  const distance=(x,z)=>Math.hypot(p.x-x,p.z-z)
  const nearRack=()=>racks.some(([x,z,len,vertical])=>Math.hypot(Math.max(0,Math.abs((vertical?p.z:p.x)-(vertical?z:x))-len),vertical?p.x-x:p.z-z)<5.6)
  const nearShop=()=>distance(...tea)<6.6&&p.x<tea[0]
- const action=()=>riding?'下车':heldCup?'喝奶茶':nearShop()?'买奶茶':(parked.visible&&distance(parked.position.x,parked.position.z)<3.5)||nearRack()?'骑车':''
+ const action=()=>riding?'下车':heldCup?'喝饮品':nearShop()?'买奶茶':extra.label()||((parked.visible&&distance(parked.position.x,parked.position.z)<3.5)||nearRack()?'骑车':'')
  function say(text){
   $('notice').textContent=text;toastUntil=Date.now()+3000
  }
@@ -114,26 +128,28 @@ export function campusLife(scene,nav,p,hero){
   nav.move(p,.8*Math.cos(parked.rotation.y),-.8*Math.sin(parked.rotation.y))
  }
  function interact(){
-  if(air||h||sipping||launch)return
+  if(air||h||sipping||launch||power.height)return
   switch(action()){
    case '骑车':riding=true;parked.visible=false;say('已上车 · 推动摇杆骑行');break
    case '下车':dismount();break
-   case '买奶茶':$('menu').hidden=false;break
-   case '喝奶茶':heldCup=false;sipping=Date.now()+1250;break
+   case '买奶茶':details();$('menu').hidden=false;break
+   case '喝饮品':heldCup=false;sipping=Date.now()+1250;break
+   default:extra.use()
   }
  }
  function buy(){
-  if($('menu').hidden||!nearShop()||heldCup||coins<4)return
-  coins-=4;heldCup=true;$('menu').hidden=true;say('取到奶茶啦！点「喝奶茶」开始飞行')
+  if($('menu').hidden||!nearShop()||heldCup||coins<drinks[choice][3])return
+  coins-=drinks[choice][3];heldCup=true;hero.tint(drinks[choice][4]);$('menu').hidden=true;say('已取到'+drinks[choice][0]+' · 点喝饮品使用')
  }
- function jump(){
+ function jump(yaw){
+  if(power.jump(yaw))return
   if(sipping||landing)return
   if(launch){launch=false;return}
-  if(until>Date.now()&&!air){launch=true;return}
+  if(power.active===0&&until>Date.now()&&!air){launch=true;return}
   if(!air&&!h&&!dy){dy=riding?3.1:5.65;h=.001}
  }
  function reset(){
-  if(riding)dismount()
+  power.reset();if(riding)dismount()
   h=dy=air=0;landing=null;launch=false;toastUntil=0;$('menu').hidden=true
  }
  function safe(x,z){
@@ -141,8 +157,9 @@ export function campusLife(scene,nav,p,hero){
  }
  function move(dt,dx,dz){
   const now=Date.now()
-  if(sipping&&now>=sipping){sipping=0;until=now+60000;launch=true;say('飞行 60 秒 · 滑动转向，摇杆移动')}
-  if(until&&now>=until){until=0;launch=false;say('飞行效果结束')}
+  if(sipping&&now>=sipping){sipping=0;until=now+drinks[choice][2]*1000;launch=choice===0;power.set(choice)}
+  if(until&&now>=until){until=0;launch=false;power.set(-1);say('饮品效果结束')}
+  if(power.move(dt,dx,dz))return
   if(!launch&&air&&!landing){
    try{landing=nav.spawn(p.x,p.z)}catch{landing=null}
    if(!landing||!safe(landing.x,landing.z)){
@@ -178,16 +195,15 @@ export function campusLife(scene,nav,p,hero){
  }
  function hud(){
   const left=Math.max(0,Math.ceil((until-Date.now())/1000))
-  const a=air||h||launch||sipping||left?'':action()
+  const a=air||h||launch||sipping||power.height?'':left?extra.label():action()
   $('use').hidden=!a;$('use').textContent=a
-  $('leap').textContent=landing?'降落中':launch?'降落':left?'起飞':'跳跃'
-  $('wallet').textContent=left?'飞行 '+left+' 秒':coins+' 校园币'
+  $('leap').textContent=landing?'降落中':launch?'降落':power.active===0?'起飞':power.active===6?(power.swing?'松绳':'发射'):'跳跃'
+  $('wallet').textContent=left?drinks[choice][1]+' '+left+' 秒':coins+' 校园币'
   $('notice').hidden=Date.now()>toastUntil
-  $('buy').disabled=coins<4
-  $('buy').textContent=coins<4?'每走或骑 80 米赚 1 币':'4 校园币 · 购买'
+
  }
- return {move,reset,hud,jump,interact,buy,get riding(){return riding},get air(){return air},
-  get lift(){return air+h},get airborne(){return launch||!!air},
+ return {power,extra,say,earn:n=>{coins+=n},move,reset,hud,jump,interact,buy,get riding(){return riding},get air(){return air},
+  get lift(){return air+h+power.height},get airborne(){return launch||!!air||power.height>0},
   get cup(){return sipping?2:heldCup?1:0},get busy(){return !!(h||air||until||sipping||toastUntil>Date.now())},
   get balance(){return coins},get remaining(){return until-Date.now()}}
 }
